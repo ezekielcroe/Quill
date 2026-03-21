@@ -17,6 +17,7 @@ enum P2PSerializer {
         let calendarSystem: CalendarPayload?
         let clocks: [ClockPayload]
         let events: [EventPayload]
+        let eventTypes: [EventTypePayload]
         let entityTypes: [EntityTypePayload]
         let entities: [EntityPayload]
         let mechanics: [MechanicPayload]
@@ -37,6 +38,7 @@ enum P2PSerializer {
         let description: String
         let totalSegments: Int
         let filledSegments: Int
+        let segmentFills: [String]?
     }
 
     struct EventPayload: Codable {
@@ -44,10 +46,18 @@ enum P2PSerializer {
         let name: String
         let description: String
         let category: String
+        let eventTypeID: String?
         let startDate: CalendarDate?
         let endDate: CalendarDate?
         let entityReferenceIDs: [String]
         let associatedClockID: String?
+    }
+
+    struct EventTypePayload: Codable {
+        let id: String
+        let name: String
+        let iconName: String
+        let colorHex: String
     }
 
     struct EntityTypePayload: Codable {
@@ -128,10 +138,10 @@ enum P2PSerializer {
             calendarSystem: serializeCalendar(campaign.calendarSystem),
             clocks: campaign.allClocks.map { serializeClock($0) },
             events: campaign.allEvents.map { serializeEvent($0) },
+            eventTypes: campaign.sortedEventTypes.map { serializeEventType($0) },
             entityTypes: campaign.allEntityTypes.map { serializeEntityType($0, campaign: campaign) },
             entities: campaign.allEntityInstances.compactMap { serializeEntity($0, campaign: campaign) },
-            mechanics: campaign.allMechanics
-                .map { MechanicPayload(id: $0.id.uuidString, name: $0.name, procedureDescription: $0.procedureDescription, notes: $0.notes) }
+            mechanics: campaign.allMechanics.map { serializeMechanic($0) }
         )
 
         let encoder = JSONEncoder()
@@ -172,7 +182,7 @@ enum P2PSerializer {
             campaign.calendarSystem = cal
         }
 
-        // Note: Full entity/clock/event hydration into SwiftData objects
+        // Note: Full entity/clock/event/eventType hydration into SwiftData objects
         // requires a ModelContext and is implemented in P2PReceiverService.
         // This method handles the campaign-level metadata update.
     }
@@ -197,7 +207,8 @@ enum P2PSerializer {
             name: clock.name,
             description: clock.clockDescription,
             totalSegments: clock.totalSegments,
-            filledSegments: clock.filledSegments
+            filledSegments: clock.filledCount,
+            segmentFills: clock.segmentFills.map(\.rawValue)
         )
     }
 
@@ -207,6 +218,7 @@ enum P2PSerializer {
             name: event.name,
             description: event.eventDescription,
             category: event.categoryRaw,
+            eventTypeID: event.eventTypeID?.uuidString,
             startDate: event.startDate,
             endDate: event.endDate,
             entityReferenceIDs: event.entityReferenceIDs.map(\.uuidString),
@@ -214,8 +226,16 @@ enum P2PSerializer {
         )
     }
 
+    private static func serializeEventType(_ eventType: EventType) -> EventTypePayload {
+        EventTypePayload(
+            id: eventType.id.uuidString,
+            name: eventType.name,
+            iconName: eventType.iconName,
+            colorHex: eventType.colorHex
+        )
+    }
+
     private static func serializeEntityType(_ type: EntityType, campaign: Campaign) -> EntityTypePayload {
-        // Collect names of all visible properties
         let visibleGroups = type.resolvedTraitGroups(from: campaign)
             .filter { $0.defaultVisibility == .partyVisible }
         let visiblePropNames = visibleGroups.flatMap { $0.sortedProperties.map(\.name) }
@@ -231,17 +251,24 @@ enum P2PSerializer {
         )
     }
 
+    private static func serializeMechanic(_ mech: ResolutionMechanic) -> MechanicPayload {
+        MechanicPayload(
+            id: mech.id.uuidString,
+            name: mech.name,
+            procedureDescription: mech.procedureDescription,
+            notes: mech.notes
+        )
+    }
+
     /// Serialize an entity with visibility filtering (allowlist only Party-Visible).
     private static func serializeEntity(_ entity: EntityInstance, campaign: Campaign) -> EntityPayload? {
         guard let entityType = entity.entityType else { return nil }
 
-        // Only include trait groups that are Party-Visible (with per-instance overrides)
         let visibleGroups = entityType.resolvedTraitGroups(from: campaign)
             .filter { entity.effectiveVisibility(for: $0) == .partyVisible }
 
         var properties: [PropertyPayload] = []
 
-        // Properties from visible trait groups
         for group in visibleGroups {
             for def in group.sortedProperties {
                 if let payload = serializePropertyValue(entity: entity, definition: def, groupName: group.name, campaign: campaign) {
@@ -250,7 +277,6 @@ enum P2PSerializer {
             }
         }
 
-        // Inline properties that are Party-Visible
         for def in entityType.sortedInlineProperties where def.visibility == .partyVisible {
             if let payload = serializePropertyValue(entity: entity, definition: def, groupName: nil, campaign: campaign) {
                 properties.append(payload)
@@ -269,15 +295,45 @@ enum P2PSerializer {
     }
 
     private static func serializePropertyValue(entity: EntityInstance, definition: PropertyDefinition, groupName: String?, campaign: Campaign) -> PropertyPayload? {
+
+        // Computed properties: evaluate formula and send result as a number
+        if definition.propertyType == .computed {
+            guard let formula = definition.formula else { return nil }
+            let numValue: Double? = {
+                switch ComputedPropertyEvaluator.evaluate(formula: formula, entity: entity, campaign: campaign) {
+                case .success(let v): return v
+                case .failure: return nil
+                }
+            }()
+            return PropertyPayload(
+                name: definition.name,
+                type: "computed",
+                traitGroupName: groupName,
+                value: PropertyValuePayload(
+                    numberValue: numValue,
+                    textValue: nil,
+                    boolValue: nil,
+                    dieType: nil,
+                    dieQuantity: nil,
+                    enumValue: nil,
+                    trackFilled: nil,
+                    trackTotal: nil,
+                    referenceEntityID: nil,
+                    referenceEntityName: nil,
+                    multiReferenceEntityIDs: nil,
+                    multiReferenceEntityNames: nil
+                )
+            )
+        }
+
+        // All other property types
         let val = entity.value(for: definition)
 
-        // Resolve single reference entity name
         var refName: String?
         if let refID = val?.referenceEntityID {
             refName = campaign.allEntityInstances.first { $0.id == refID }?.name
         }
 
-        // Resolve multi-reference entity names
         var multiRefIDs: [String]?
         var multiRefNames: [String]?
         if let val, !val.multiReferenceIDs.isEmpty {

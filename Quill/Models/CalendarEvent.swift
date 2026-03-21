@@ -24,6 +24,9 @@ final class CalendarEvent {
 
     var createdAt: Date = Date()
     var sortOrder: Int = 0
+    
+    /// UUID of the GM-defined event type for this event.
+    var eventTypeID: UUID?
 
     // MARK: - Relationships
 
@@ -61,6 +64,31 @@ final class CalendarEvent {
     func associatedClock(in campaign: Campaign?) -> Clock? {
         guard let campaign, let clockID = associatedClockID else { return nil }
         return campaign.allClocks.first { $0.id == clockID }
+    }
+    
+    /// Resolve the event type from the campaign's event types.
+    func resolvedEventType(in campaign: Campaign?) -> EventType? {
+        guard let campaign, let typeID = eventTypeID else { return nil }
+        return campaign.allEventTypes.first { $0.id == typeID }
+    }
+    
+    // MARK: - Legacy compatibility
+
+    /// Migrate legacy categoryRaw to eventTypeID if needed.
+    /// Call this when loading events that still use the old enum.
+    func migrateCategory(in campaign: Campaign?) {
+        guard eventTypeID == nil, let campaign else { return }
+        // Map old category names to new event types
+        let legacyName: String
+        switch categoryRaw {
+        case "session": legacyName = "Session"
+        default: legacyName = "Narrative"
+        }
+        if let matchingType = campaign.allEventTypes.first(where: { $0.name == legacyName }) {
+            eventTypeID = matchingType.id
+        } else if let firstType = campaign.sortedEventTypes.first {
+            eventTypeID = firstType.id
+        }
     }
 
     // MARK: - Init

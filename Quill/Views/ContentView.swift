@@ -263,10 +263,15 @@ struct ContentView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 HStack {
-                    Circle().fill(event.category == .session ? Color.blue : Color.orange).frame(width: 10, height: 10)
-                    Text(event.name).font(.title2.weight(.bold))
-                    Spacer()
-                    Text(event.category.displayName).font(.caption).padding(.horizontal, 8).padding(.vertical, 3).background(.fill.tertiary).clipShape(Capsule())
+                    EventTypeBadge(event.resolvedEventType(in: campaign), size: 10)
+                    // ...
+                    if let et = event.resolvedEventType(in: campaign) {
+                        Label(et.name, systemImage: et.iconName)
+                            .font(.caption)
+                            .foregroundStyle(Color(hex: et.colorHex))
+                            .padding(.horizontal, 8).padding(.vertical, 3)
+                            .background(.fill.tertiary).clipShape(Capsule())
+                    }
                 }
                 if let start = event.startDate {
                     SectionCard(title: "Date", icon: "calendar") {

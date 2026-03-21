@@ -264,40 +264,60 @@ struct DashboardClockCard: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            ClockFace(filled: clock.filledSegments, total: clock.totalSegments, size: 40)
+            ClockFace(fills: clock.segmentFills, total: clock.totalSegments, size: 40)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(clock.name)
                     .font(.subheadline.weight(.medium))
                     .lineLimit(1)
-                Text("\(clock.filledSegments)/\(clock.totalSegments)")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                HStack(spacing: 4) {
+                    Text("\(clock.filledCount)/\(clock.totalSegments)")
+                    if clock.successCount > 0 && clock.failureCount > 0 {
+                        Text("(\(clock.successCount)✓ \(clock.failureCount)✗)")
+                    }
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
             }
 
             Spacer()
 
             HStack(spacing: 4) {
                 Button {
-                    clock.retreat()
+                    clock.undo()
                 } label: {
-                    Image(systemName: "minus")
+                    Image(systemName: "arrow.uturn.backward")
                         .font(.caption)
                         .frame(width: 24, height: 24)
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
-                .disabled(clock.filledSegments <= 0)
+                .disabled(clock.filledCount <= 0)
 
                 Button {
-                    clock.advance()
+                    clock.advanceFailure()
                 } label: {
-                    Image(systemName: "plus")
-                        .font(.caption)
+                    Image(systemName: "xmark")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(.white)
                         .frame(width: 24, height: 24)
+                        .background(clock.isComplete ? Color.red.opacity(0.4) : Color.red)
+                        .clipShape(RoundedRectangle(cornerRadius: 4))
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
+                .buttonStyle(.plain)
+                .disabled(clock.isComplete)
+
+                Button {
+                    clock.advanceSuccess()
+                } label: {
+                    Image(systemName: "checkmark")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 24, height: 24)
+                        .background(clock.isComplete ? Color.accentColor.opacity(0.4) : Color.accentColor)
+                        .clipShape(RoundedRectangle(cornerRadius: 4))
+                }
+                .buttonStyle(.plain)
                 .disabled(clock.isComplete)
             }
         }

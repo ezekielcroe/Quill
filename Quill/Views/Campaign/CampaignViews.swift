@@ -9,6 +9,7 @@ struct CampaignListView: View {
     @State private var showingNewCampaign = false
     @State private var showingJoinSession = false
     @State private var campaignToDelete: Campaign?
+    @State private var syncMonitor = CloudSyncMonitor()
 
     var body: some View {
         NavigationStack {
@@ -39,6 +40,10 @@ struct CampaignListView: View {
                     } label: {
                         Label("Add", systemImage: "plus")
                     }
+                }
+
+                ToolbarItem(placement: .status) {
+                    SyncStatusBadge(syncMonitor: syncMonitor)
                 }
             }
             .sheet(isPresented: $showingNewCampaign) {
@@ -72,7 +77,6 @@ struct CampaignListView: View {
         List {
             Section {
                 ForEach(localCampaigns) { campaign in
-                    // Button provides proper tap highlight on iOS
                     Button {
                         onSelectCampaign(campaign)
                     } label: {
@@ -137,6 +141,49 @@ struct CampaignListView: View {
 
     private var receivedCampaigns: [Campaign] {
         campaigns.filter { $0.source == .received }
+    }
+}
+
+// MARK: - Sync Status Badge
+
+/// Compact iCloud sync indicator for the toolbar.
+struct SyncStatusBadge: View {
+    let syncMonitor: CloudSyncMonitor
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Group {
+                switch syncMonitor.state {
+                case .idle:
+                    Image(systemName: "icloud")
+                        .foregroundStyle(.secondary)
+                case .syncing:
+                    ProgressView()
+                        .controlSize(.mini)
+                case .succeeded:
+                    Image(systemName: "checkmark.icloud.fill")
+                        .foregroundStyle(.green)
+                case .failed:
+                    Image(systemName: "exclamationmark.icloud")
+                        .foregroundStyle(.orange)
+                }
+            }
+            .font(.caption)
+            .imageScale(.medium)
+
+            if case .failed(let error) = syncMonitor.state {
+                Text(error)
+                    .font(.caption2)
+                    .foregroundStyle(.orange)
+                    .lineLimit(1)
+                    .frame(maxWidth: 120)
+            } else if case .syncing = syncMonitor.state {
+                Text("Syncing")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .help(syncMonitor.statusText)
     }
 }
 
@@ -239,6 +286,12 @@ struct NewCampaignView: View {
             modelContext.insert(calendar)
         }
 
+        // Seed default event types
+        for preset in EventType.defaultPresets() {
+            preset.campaign = campaign
+            modelContext.insert(preset)
+        }
+
         dismiss()
     }
 }
@@ -248,6 +301,7 @@ struct NewCampaignView: View {
 struct CampaignSettingsView: View {
     @Bindable var campaign: Campaign
     @Environment(\.modelContext) private var modelContext
+    @State private var syncMonitor = CloudSyncMonitor()
 
     var body: some View {
         Form {
@@ -257,12 +311,11 @@ struct CampaignSettingsView: View {
                     .lineLimit(3...8)
             }
 
-            // Trait groups are now accessible via the sidebar "Schema" section,
-            // so we show a read-only summary here instead of a navigation link.
             Section("Schema Summary") {
                 LabeledContent("Trait Groups", value: "\(campaign.allTraitGroups.count)")
                 LabeledContent("Entity Types", value: "\(campaign.allEntityTypes.count)")
                 LabeledContent("Entities", value: "\(campaign.allEntityInstances.count)")
+                LabeledContent("Event Types", value: "\(campaign.allEventTypes.count)")
             }
 
             Section("Info") {
@@ -270,7 +323,45 @@ struct CampaignSettingsView: View {
                 LabeledContent("Last Modified", value: campaign.modifiedAt.formatted(date: .abbreviated, time: .shortened))
                 LabeledContent("Source", value: campaign.isReadOnly ? "Received" : "Local")
             }
+
+            Section("Sync") {
+                HStack(spacing: 8) {
+                    Image(systemName: syncMonitor.iconName)
+                        .foregroundStyle(syncIconColor)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("iCloud")
+                            .font(.subheadline)
+                        Text(syncMonitor.statusText)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                if let lastSync = syncMonitor.lastSyncDate {
+                    LabeledContent("Last Synced", value: lastSync.formatted(date: .abbreviated, time: .shortened))
+                }
+
+                if syncMonitor.hasError, let error = syncMonitor.lastError {
+                    HStack(spacing: 6) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.orange)
+                            .font(.caption)
+                        Text(error)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
         }
         .navigationTitle("Settings")
+    }
+
+    private var syncIconColor: Color {
+        switch syncMonitor.state {
+        case .idle: .secondary
+        case .syncing: .accentColor
+        case .succeeded: .green
+        case .failed: .orange
+        }
     }
 }

@@ -301,6 +301,12 @@ struct PropertyDefinitionCard: View {
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                     }
+                    if property.propertyType == .computed, let formula = property.formula {
+                        Text(formula)
+                            .font(.caption2.monospaced())
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
                 }
             }
 
@@ -415,6 +421,7 @@ struct NewPropertyDefinitionView: View {
     @State private var defaultDieQuantity = 1
     @State private var constrainToEntityType = false
     @State private var allowedEntityTypeID: UUID?
+    @State private var formulaText = ""
 
     var body: some View {
         NavigationStack {
@@ -503,6 +510,19 @@ struct NewPropertyDefinitionView: View {
             }
         case .boolean:
             EmptyView()
+            
+        case .computed:
+            Section("Formula") {
+                TextField("e.g. floor(({Strength} - 10) / 2)", text: $formulaText, axis: .vertical)
+                    .lineLimit(2...4)
+                    .font(.body.monospaced())
+                Text("Reference other number properties using {Property Name}.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Text("Functions: floor(), ceil(), round(), abs(), min(a,b), max(a,b)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
         }
     }
 
@@ -517,6 +537,7 @@ struct NewPropertyDefinitionView: View {
         case .dieValue: prop.defaultDieType = defaultDieType; prop.defaultDieQuantity = defaultDieQuantity
         case .reference, .multiReference: if constrainToEntityType { prop.allowedEntityTypeID = allowedEntityTypeID }
         case .boolean: break
+        case .computed: prop.formula = formulaText.isEmpty ? nil : formulaText
         }
         if let entityType { prop.entityType = entityType } else { prop.traitGroup = traitGroup }
         modelContext.insert(prop)
@@ -567,6 +588,22 @@ struct PropertyDefinitionEditorView: View {
                 }
             case .boolean, .reference, .multiReference:
                 EmptyView()
+            
+            case .computed:
+                Section("Formula") {
+                    TextField("Formula expression", text: Binding(
+                        get: { property.formula ?? "" },
+                        set: { property.formula = $0.isEmpty ? nil : $0 }
+                    ), axis: .vertical)
+                    .lineLimit(2...4)
+                    .font(.body.monospaced())
+                    Text("Reference other number properties using {Property Name}.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Text("Functions: floor(), ceil(), round(), abs(), min(a,b), max(a,b)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
         }
         .navigationTitle(property.name)

@@ -12,8 +12,9 @@ struct CalendarView: View {
     @State private var viewYear: Int = 1
     @State private var showingNewEvent = false
     @State private var showingCalendarSetup = false
-    @State private var categoryFilter: EventCategory? = nil
+    @State private var filterEventTypeID: UUID? = nil
     @State private var hasInitialized = false
+    @State private var showingEventTypeManager = false
 
     var body: some View {
         Group {
@@ -37,8 +38,15 @@ struct CalendarView: View {
                     }
                 }
                 ToolbarItem(placement: .secondaryAction) {
-                    Button { showingCalendarSetup = true } label: {
-                        Label("Calendar Settings", systemImage: "gearshape")
+                    Menu {
+                        Button { showingCalendarSetup = true } label: {
+                            Label("Calendar Settings", systemImage: "gearshape")
+                        }
+                        Button { showingEventTypeManager = true } label: {
+                            Label("Event Types", systemImage: "tag")
+                        }
+                    } label: {
+                        Label("Settings", systemImage: "gearshape")
                     }
                 }
             }
@@ -50,6 +58,9 @@ struct CalendarView: View {
         }
         .sheet(isPresented: $showingCalendarSetup) {
             CalendarSetupView(campaign: campaign)
+        }
+        .sheet(isPresented: $showingEventTypeManager) {
+            EventTypeManagerView(campaign: campaign)
         }
         .onAppear {
             if !hasInitialized {
@@ -222,18 +233,17 @@ struct CalendarView: View {
             HStack {
                 Text("Events This Month").font(.headline)
                 Spacer()
-                Picker("Filter", selection: $categoryFilter) {
-                    Text("All").tag(EventCategory?.none)
-                    ForEach(EventCategory.allCases) { cat in
-                        Text(cat.displayName).tag(EventCategory?.some(cat))
+                Picker("Filter", selection: $filterEventTypeID) {
+                    Text("All").tag(UUID?.none)
+                    ForEach(campaign.sortedEventTypes) { et in
+                        Label(et.name, systemImage: et.iconName).tag(UUID?.some(et.id))
                     }
                 }
-                .pickerStyle(.segmented)
-                .frame(maxWidth: 250)
+                .frame(maxWidth: 200)
             }
 
             let monthEvents = eventsForMonth(viewMonth, year: viewYear)
-                .filter { categoryFilter == nil || $0.category == categoryFilter }
+                .filter { filterEventTypeID == nil || $0.eventTypeID == filterEventTypeID }
                 .sorted { ($0.startDate?.day ?? 0) < ($1.startDate?.day ?? 0) }
 
             if monthEvents.isEmpty {
@@ -249,8 +259,7 @@ struct CalendarView: View {
                         }
                     } label: {
                         HStack(alignment: .top, spacing: 12) {
-                            Circle()
-                                .fill(event.category == .session ? Color.blue : Color.orange)
+                            EventTypeBadge(event.resolvedEventType(in: campaign))
                                 .frame(width: 8, height: 8)
                                 .padding(.top, 6)
                             VStack(alignment: .leading, spacing: 3) {

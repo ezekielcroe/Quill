@@ -12,6 +12,7 @@ enum PropertyType: String, Codable, CaseIterable, Identifiable {
     case boolean
     case reference
     case multiReference
+    case computed
 
     var id: String { rawValue }
 
@@ -25,6 +26,7 @@ enum PropertyType: String, Codable, CaseIterable, Identifiable {
         case .boolean: "Boolean"
         case .reference: "Reference"
         case .multiReference: "Multi-Reference"
+        case .computed: "Computed"
         }
     }
 
@@ -38,6 +40,7 @@ enum PropertyType: String, Codable, CaseIterable, Identifiable {
         case .boolean: "checkmark.circle"
         case .reference: "link"
         case .multiReference: "list.star"
+        case .computed: "function"
         }
     }
 }
@@ -100,6 +103,7 @@ enum CampaignSource: String, Codable {
 // MARK: - Event Category
 
 /// Distinguishes in-fiction events from meta-level session notes.
+/// Legacy enum kept for backward compatibility with old data.
 enum EventCategory: String, Codable, CaseIterable, Identifiable {
     case narrative
     case session
@@ -114,12 +118,29 @@ enum EventCategory: String, Codable, CaseIterable, Identifiable {
     }
 }
 
+// MARK: - Segment Fill
+
+/// Whether a clock segment was filled by a success or failure outcome.
+enum SegmentFill: String, Codable, CaseIterable, Identifiable {
+    case success
+    case failure
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .success: "Success"
+        case .failure: "Failure"
+        }
+    }
+}
+
 // MARK: - Navigation
 
 /// Sidebar navigation items within a campaign.
 enum SidebarDestination: Hashable {
     case entityType(UUID)
-    case schema          // NEW: direct access to trait group library
+    case schema
     case calendar
     case clocks
     case mechanics

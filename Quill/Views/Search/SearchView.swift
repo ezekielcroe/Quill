@@ -39,7 +39,7 @@ struct SearchView: View {
                                 Button {
                                     onSelectEvent?(event)
                                 } label: {
-                                    EventSearchRow(event: event)
+                                    EventSearchRow(event: event, campaign: campaign)
                                 }
                                 .buttonStyle(.plain)
                             }
@@ -181,11 +181,12 @@ struct EntitySearchRow: View {
 
 struct EventSearchRow: View {
     let event: CalendarEvent
+    let campaign: Campaign
 
     var body: some View {
         HStack(spacing: 10) {
-            Image(systemName: event.isSessionNote ? "note.text" : "calendar")
-                .foregroundStyle(event.isSessionNote ? .blue : .orange)
+            Image(systemName: event.resolvedEventType(in: campaign)?.iconName ?? "calendar")
+                .foregroundStyle(Color(hex: event.resolvedEventType(in: campaign)?.colorHex ?? "#6B7280"))
                 .frame(width: 24)
 
             VStack(alignment: .leading, spacing: 2) {

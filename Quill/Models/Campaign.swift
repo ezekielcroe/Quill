@@ -37,6 +37,15 @@ final class Campaign {
     @Relationship(deleteRule: .cascade, inverse: \CalendarEvent.campaign)
     var events: [CalendarEvent]?
 
+    @Relationship(deleteRule: .cascade, inverse: \EventType.campaign)
+    var eventTypes: [EventType]?
+
+    var allEventTypes: [EventType] { eventTypes ?? [] }
+
+    var sortedEventTypes: [EventType] {
+        allEventTypes.sorted { $0.sortOrder < $1.sortOrder }
+    }
+
     @Relationship(deleteRule: .cascade, inverse: \ResolutionMechanic.campaign)
     var resolutionMechanics: [ResolutionMechanic]?
 

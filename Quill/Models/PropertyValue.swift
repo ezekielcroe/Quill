@@ -78,6 +78,7 @@ final class PropertyValue {
         case .track: return trackFilledSegments != nil
         case .reference: return referenceEntityID != nil
         case .multiReference: return !multiReferenceIDs.isEmpty
+        case .computed: return false
         }
     }
 
@@ -108,6 +109,7 @@ final class PropertyValue {
             let count = multiReferenceIDs.count
             if count == 0 { return "—" }
             return "\(count) linked"
+        case .computed: return "—"
         }
     }
 

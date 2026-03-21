@@ -85,49 +85,88 @@ struct ClockCard: View {
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
-                        Text("\(clock.filledSegments) / \(clock.totalSegments)")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .monospacedDigit()
+                        // Progress summary with success/failure breakdown
+                        HStack(spacing: 6) {
+                            Text("\(clock.filledCount) / \(clock.totalSegments)")
+                                .monospacedDigit()
+                            if clock.filledCount > 0 {
+                                HStack(spacing: 3) {
+                                    if clock.successCount > 0 {
+                                        HStack(spacing: 2) {
+                                            Circle().fill(Color.accentColor).frame(width: 6, height: 6)
+                                            Text("\(clock.successCount)")
+                                        }
+                                    }
+                                    if clock.failureCount > 0 {
+                                        HStack(spacing: 2) {
+                                            Circle().fill(Color.red).frame(width: 6, height: 6)
+                                            Text("\(clock.failureCount)")
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                     }
 
                     Spacer()
 
-                    ClockFace(filled: clock.filledSegments, total: clock.totalSegments, size: 64)
+                    ClockFace(fills: clock.segmentFills, total: clock.totalSegments, size: 64)
                 }
 
                 // Segment bar + controls
-                HStack(spacing: 10) {
+                HStack(spacing: 8) {
+                    // Undo button
                     Button {
-                        clock.retreat()
+                        clock.undo()
                     } label: {
-                        Image(systemName: "minus")
+                        Image(systemName: "arrow.uturn.backward")
                             .frame(width: 32, height: 26)
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
-                    .disabled(clock.filledSegments <= 0)
+                    .disabled(clock.filledCount <= 0)
+                    .help("Undo last fill")
 
+                    // Segment bar
                     HStack(spacing: 2) {
                         ForEach(0..<clock.totalSegments, id: \.self) { index in
                             RoundedRectangle(cornerRadius: 3)
-                                .fill(index < clock.filledSegments ? Color.accentColor : Color.accentColor.opacity(0.12))
+                                .fill(segmentBarColor(at: index))
                                 .frame(height: 22)
-                                .onTapGesture {
-                                    clock.filledSegments = index < clock.filledSegments ? index : index + 1
-                                }
                         }
                     }
 
+                    // Failure button
                     Button {
-                        clock.advance()
+                        clock.advanceFailure()
                     } label: {
-                        Image(systemName: "plus")
+                        Image(systemName: "xmark")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(.white)
                             .frame(width: 32, height: 26)
+                            .background(clock.isComplete ? Color.red.opacity(0.4) : Color.red)
+                            .clipShape(RoundedRectangle(cornerRadius: 6))
                     }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
+                    .buttonStyle(.plain)
                     .disabled(clock.isComplete)
+                    .help("Fill as failure")
+
+                    // Success button
+                    Button {
+                        clock.advanceSuccess()
+                    } label: {
+                        Image(systemName: "checkmark")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 32, height: 26)
+                            .background(clock.isComplete ? Color.accentColor.opacity(0.4) : Color.accentColor)
+                            .clipShape(RoundedRectangle(cornerRadius: 6))
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(clock.isComplete)
+                    .help("Fill as success")
 
                     Spacer()
 
@@ -152,14 +191,34 @@ struct ClockCard: View {
             ClockEditorView(clock: clock)
         }
     }
+
+    private func segmentBarColor(at index: Int) -> Color {
+        guard let fill = clock.fillType(at: index) else {
+            return Color.accentColor.opacity(0.12)
+        }
+        return fill == .success ? Color.accentColor : Color.red
+    }
 }
 
 // MARK: - Clock Face (Segmented Circle)
 
 struct ClockFace: View {
-    let filled: Int
+    let fills: [SegmentFill]
     let total: Int
     let size: CGFloat
+
+    /// Legacy convenience initializer for views that don't have fills yet (e.g. NewClockView preview).
+    init(filled: Int = 0, total: Int, size: CGFloat) {
+        self.fills = Array(repeating: .success, count: filled)
+        self.total = total
+        self.size = size
+    }
+
+    init(fills: [SegmentFill], total: Int, size: CGFloat) {
+        self.fills = fills
+        self.total = total
+        self.size = size
+    }
 
     var body: some View {
         ZStack {
@@ -167,7 +226,11 @@ struct ClockFace: View {
                 .stroke(Color.accentColor.opacity(0.15), lineWidth: 2)
 
             ForEach(0..<total, id: \.self) { index in
-                ClockSegment(index: index, total: total, isFilled: index < filled)
+                ClockSegment(
+                    index: index,
+                    total: total,
+                    fill: index < fills.count ? fills[index] : nil
+                )
             }
 
             ForEach(0..<total, id: \.self) { index in
@@ -211,11 +274,16 @@ struct ClockSegmentShape: Shape {
 struct ClockSegment: View {
     let index: Int
     let total: Int
-    let isFilled: Bool
+    let fill: SegmentFill?
 
     var body: some View {
         ClockSegmentShape(index: index, total: total)
-            .fill(isFilled ? Color.accentColor : Color.clear)
+            .fill(segmentColor)
+    }
+
+    private var segmentColor: Color {
+        guard let fill else { return Color.clear }
+        return fill == .success ? Color.accentColor : Color.red
     }
 }
 
@@ -309,17 +377,42 @@ struct ClockEditorView: View {
                 }
 
                 Section("Segments") {
-                    Stepper("Total: \(clock.totalSegments)", value: $clock.totalSegments, in: 1...20)
-                    Stepper("Filled: \(clock.filledSegments)", value: $clock.filledSegments, in: 0...clock.totalSegments)
+                    Stepper("Total: \(clock.totalSegments)", value: $clock.totalSegments, in: max(clock.filledCount, 1)...20)
+                    LabeledContent("Filled", value: "\(clock.filledCount)")
+                    if clock.filledCount > 0 {
+                        LabeledContent("Successes", value: "\(clock.successCount)")
+                        LabeledContent("Failures", value: "\(clock.failureCount)")
+                    }
                 }
 
                 Section("Preview") {
                     HStack {
                         Spacer()
-                        ClockFace(filled: clock.filledSegments, total: clock.totalSegments, size: 100)
+                        ClockFace(fills: clock.segmentFills, total: clock.totalSegments, size: 100)
                         Spacer()
                     }
                     .padding(.vertical, 8)
+                }
+
+                Section("Fill History") {
+                    if clock.segmentFills.isEmpty {
+                        Text("No segments filled yet")
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ForEach(Array(clock.segmentFills.enumerated()), id: \.offset) { index, fill in
+                            HStack(spacing: 8) {
+                                Text("\(index + 1).")
+                                    .foregroundStyle(.secondary)
+                                    .monospacedDigit()
+                                    .frame(width: 24, alignment: .trailing)
+                                Circle()
+                                    .fill(fill == .success ? Color.accentColor : Color.red)
+                                    .frame(width: 10, height: 10)
+                                Text(fill.displayName)
+                                    .font(.subheadline)
+                            }
+                        }
+                    }
                 }
             }
             .navigationTitle("Edit Clock")
@@ -330,7 +423,7 @@ struct ClockEditorView: View {
             }
         }
         #if os(macOS)
-        .frame(minWidth: 380, minHeight: 300)
+        .frame(minWidth: 380, minHeight: 350)
         #endif
     }
 }

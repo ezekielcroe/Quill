@@ -102,10 +102,29 @@ enum P2PReceiverService {
             if let uuid = UUID(uuidString: payload.id) {
                 clock.id = uuid
             }
-            clock.filledSegments = payload.filledSegments
+            if let fillStrings = payload.segmentFills {
+                clock.segmentFills = fillStrings.compactMap { SegmentFill(rawValue: $0) }
+            } else {
+                // Legacy fallback: treat all fills as successes
+                clock.segmentFills = Array(repeating: .success, count: payload.filledSegments)
+            }
             clock.sortOrder = index
             clock.campaign = campaign
             context.insert(clock)
+        }
+    }
+    
+    private static func replaceEventTypes(_ payloads: [P2PSerializer.EventTypePayload], in campaign: Campaign, context: ModelContext) {
+        // Delete existing
+        for et in campaign.allEventTypes {
+            context.delete(et)
+        }
+        // Insert new
+        for (index, payload) in payloads.enumerated() {
+            let et = EventType(name: payload.name, iconName: payload.iconName, colorHex: payload.colorHex, sortOrder: index)
+            if let uuid = UUID(uuidString: payload.id) { et.id = uuid }
+            et.campaign = campaign
+            context.insert(et)
         }
     }
 
@@ -127,6 +146,7 @@ enum P2PReceiverService {
             event.endDate = payload.endDate
             event.entityReferenceIDs = payload.entityReferenceIDs.compactMap { UUID(uuidString: $0) }
             event.associatedClockID = payload.associatedClockID.flatMap { UUID(uuidString: $0) }
+            event.eventTypeID = payload.eventTypeID.flatMap { UUID(uuidString: $0) }
             event.sortOrder = index
             event.campaign = campaign
             context.insert(event)

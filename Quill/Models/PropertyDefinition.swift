@@ -38,6 +38,12 @@ final class PropertyDefinition {
     /// When nil, any entity in the campaign can be referenced.
     var allowedEntityTypeID: UUID?
 
+    // MARK: - Computed configuration
+    /// The formula expression for computed properties.
+    /// References other properties by name using {PropertyName} syntax.
+    /// e.g. "floor(({Strength} - 10) / 2)"
+    var formula: String?
+
     // MARK: - Default values
     var defaultStringValue: String?
     var defaultNumberValue: Double?

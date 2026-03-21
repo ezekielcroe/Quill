@@ -206,6 +206,17 @@ struct MechanicReferenceCard: View {
     let campaign: Campaign
     let entity: EntityInstance?
 
+    private func displayValue(for def: PropertyDefinition, entity: EntityInstance) -> String {
+        if def.propertyType == .computed, let formula = def.formula {
+            return ComputedPropertyEvaluator.displayString(
+                formula: formula,
+                entity: entity,
+                campaign: campaign
+            )
+        }
+        return entity.value(for: def)?.displayString ?? "—"
+    }
+    
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
@@ -222,11 +233,11 @@ struct MechanicReferenceCard: View {
                     if let entity {
                         SectionCard(title: "Values for \(entity.name)", icon: "number") {
                             ForEach(tagged) { def in
-                                let val = entity.value(for: def)
                                 HStack {
                                     Text(def.name).font(.subheadline).foregroundStyle(.secondary)
                                     Spacer()
-                                    Text(val?.displayString ?? "—").font(.subheadline.weight(.medium))
+                                    Text(displayValue(for: def, entity: entity))
+                                        .font(.subheadline.weight(.medium))
                                 }
                                 .padding(.vertical, 2)
                             }

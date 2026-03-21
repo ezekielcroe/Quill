@@ -222,17 +222,31 @@ struct EntityCardRow: View {
     }
 
     private var statPills: [PillData] {
-        entity.allPropertyValues
-            .filter { val in
-                guard let def = val.propertyDefinition, val.hasValue else { return false }
-                // Show compact types as pills: numbers, die values, enums
-                return def.propertyType == .number ||
-                       def.propertyType == .dieValue ||
-                       def.propertyType == .enumeration
+        guard let entityType = entity.entityType else { return [] }
+        let allDefs = entityType.allPropertyDefinitions(from: campaign)
+
+        return allDefs
+            .filter { def in
+                switch def.propertyType {
+                case .number, .dieValue, .enumeration:
+                    return entity.value(for: def)?.hasValue ?? false
+                case .computed:
+                    return def.formula != nil
+                default:
+                    return false
+                }
             }
             .prefix(4)
-            .compactMap { val in
-                guard let def = val.propertyDefinition else { return nil }
+            .compactMap { def in
+                if def.propertyType == .computed, let formula = def.formula {
+                    let display = ComputedPropertyEvaluator.displayString(
+                        formula: formula,
+                        entity: entity,
+                        campaign: campaign
+                    )
+                    return PillData(label: def.name, value: display)
+                }
+                guard let val = entity.value(for: def) else { return nil }
                 return PillData(label: def.name, value: val.displayString)
             }
     }
@@ -349,6 +363,10 @@ struct EntityDetailView: View {
 
                 // ── Cross-References Card ──
                 referencesCard
+                    .padding(.horizontal, 24)
+                
+                // ── Timeline Card (Event Backlinks) ──
+                timelineCard
                     .padding(.horizontal, 24)
 
                 // ── Metadata Card ──
@@ -477,6 +495,118 @@ struct EntityDetailView: View {
         )
         .padding(.horizontal, 24)
     }
+    
+    // MARK: - Timeline Card (Event Backlinks)
+
+    @ViewBuilder
+    private var timelineCard: some View {
+        let linkedEvents = campaign.allEvents
+            .filter { $0.entityReferenceIDs.contains(entity.id) }
+            .sorted { a, b in
+                // Sort by date: year, month, day. Undated events last.
+                guard let ad = a.startDate else { return false }
+                guard let bd = b.startDate else { return true }
+                if ad.year != bd.year { return ad.year < bd.year }
+                if ad.monthIndex != bd.monthIndex { return ad.monthIndex < bd.monthIndex }
+                return ad.day < bd.day
+            }
+
+        if !linkedEvents.isEmpty {
+            SectionCard(
+                title: "Timeline (\(linkedEvents.count))",
+                icon: "calendar.badge.clock"
+            ) {
+                ForEach(Array(linkedEvents.enumerated()), id: \.element.id) { index, event in
+                    VStack(alignment: .leading, spacing: 0) {
+                        HStack(alignment: .top, spacing: 10) {
+                            // Event type indicator
+                            if let eventType = event.resolvedEventType(in: campaign) {
+                                Circle()
+                                    .fill(Color(hex: eventType.colorHex))
+                                    .frame(width: 8, height: 8)
+                                    .padding(.top, 5)
+                            } else {
+                                Circle()
+                                    .fill(event.category == .session ? Color.blue : Color.orange)
+                                    .frame(width: 8, height: 8)
+                                    .padding(.top, 5)
+                            }
+
+                            VStack(alignment: .leading, spacing: 3) {
+                                HStack {
+                                    Text(event.name)
+                                        .font(.subheadline.weight(.medium))
+                                    Spacer()
+                                    // Event type badge
+                                    if let eventType = event.resolvedEventType(in: campaign) {
+                                        Label(eventType.name, systemImage: eventType.iconName)
+                                            .font(.caption2)
+                                            .foregroundStyle(Color(hex: eventType.colorHex))
+                                            .padding(.horizontal, 6)
+                                            .padding(.vertical, 2)
+                                            .background(.fill.tertiary)
+                                            .clipShape(Capsule())
+                                    } else {
+                                        Text(event.category.displayName)
+                                            .font(.caption2)
+                                            .padding(.horizontal, 6)
+                                            .padding(.vertical, 2)
+                                            .background(.fill.tertiary)
+                                            .clipShape(Capsule())
+                                    }
+                                }
+
+                                // Date
+                                if let start = event.startDate {
+                                    HStack(spacing: 4) {
+                                        Image(systemName: "calendar")
+                                            .font(.caption2)
+                                        Text(start.displayString(in: campaign.calendarSystem))
+                                            .font(.caption)
+                                        if let end = event.endDate {
+                                            Text("→ \(end.displayString(in: campaign.calendarSystem))")
+                                                .font(.caption)
+                                        }
+                                    }
+                                    .foregroundStyle(.secondary)
+                                }
+
+                                // Description excerpt
+                                if !event.eventDescription.isEmpty {
+                                    Text(event.eventDescription)
+                                        .font(.caption)
+                                        .foregroundStyle(.tertiary)
+                                        .lineLimit(2)
+                                }
+
+                                // Associated clock mini-display
+                                if let clock = event.associatedClock(in: campaign) {
+                                    HStack(spacing: 4) {
+                                        ClockFace(
+                                            fills: clock.segmentFills,
+                                            total: clock.totalSegments,
+                                            size: 16
+                                        )
+                                        Text(clock.name)
+                                            .font(.caption2)
+                                        Text("(\(clock.filledCount)/\(clock.totalSegments))")
+                                            .font(.caption2)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    .padding(.top, 2)
+                                }
+                            }
+                        }
+                        .padding(.vertical, 6)
+
+                        if index < linkedEvents.count - 1 {
+                            Divider()
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     // MARK: - References Card
 
@@ -599,6 +729,8 @@ struct PropertyValueEditorView: View {
             referenceEditor(value: value)
         case .multiReference:
             multiReferenceEditor(value: value)
+        case .computed:
+            computedPropertyDisplay()
         }
     }
 
@@ -823,6 +955,34 @@ struct PropertyValueEditorView: View {
             definition: definition,
             campaign: campaign
         )
+    }
+    
+    // MARK: - Computed
+
+    @ViewBuilder
+    private func computedPropertyDisplay() -> some View {
+        HStack {
+            Text(definition.name)
+                .font(.subheadline)
+            Spacer()
+            if let formula = definition.formula {
+                Text(ComputedPropertyEvaluator.displayString(
+                    formula: formula,
+                    entity: entity,
+                    campaign: campaign
+                ))
+                .font(.subheadline.weight(.medium))
+                .monospacedDigit()
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(.fill.quaternary)
+                .clipShape(RoundedRectangle(cornerRadius: 5))
+            } else {
+                Text("No formula")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
     }
 
     private var filteredEntitiesForReference: [EntityInstance] {

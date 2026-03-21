@@ -8,7 +8,7 @@ import SwiftData
 ///   manifest.json - Campaign metadata
 ///   system.json   - Trait groups, entity types, mechanic cards
 ///   entities.json - All entity instances and their values
-///   calendar.json - Calendar definition, events, clocks
+///   calendar.json - Calendar definition, events, clocks, event types
 ///   assets/       - Reserved for future media attachments
 @MainActor
 enum QuillBundle {
@@ -61,6 +61,7 @@ enum QuillBundle {
         let defaultDieType: String?
         let defaultDieQuantity: Int?
         let allowedEntityTypeID: String?
+        let formula: String?
     }
 
     struct EntityTypeExport: Codable {
@@ -121,6 +122,7 @@ enum QuillBundle {
         let system: CalendarSystemExport?
         let clocks: [ClockExport]
         let events: [EventExport]
+        let eventTypes: [EventTypeExport]?
     }
 
     struct CalendarSystemExport: Codable {
@@ -139,6 +141,7 @@ enum QuillBundle {
         let totalSegments: Int
         let filledSegments: Int
         let sortOrder: Int
+        let segmentFills: [String]?
     }
 
     struct EventExport: Codable {
@@ -146,10 +149,19 @@ enum QuillBundle {
         let name: String
         let description: String
         let category: String
+        let eventTypeID: String?
         let startDate: CalendarDate?
         let endDate: CalendarDate?
         let entityReferenceIDs: [String]
         let associatedClockID: String?
+        let sortOrder: Int
+    }
+
+    struct EventTypeExport: Codable {
+        let id: String
+        let name: String
+        let iconName: String
+        let colorHex: String
         let sortOrder: Int
     }
 
@@ -180,7 +192,7 @@ enum QuillBundle {
 
         // 1. manifest.json
         let manifest = Manifest(
-            version: 1,
+            version: 2,
             campaignID: campaign.id.uuidString,
             campaignName: campaign.name,
             campaignDescription: campaign.campaignDescription,
@@ -209,7 +221,8 @@ enum QuillBundle {
         let calendar = CalendarExport(
             system: campaign.calendarSystem.map { exportCalendarSystem($0) },
             clocks: campaign.allClocks.sorted(by: { $0.sortOrder < $1.sortOrder }).map { exportClock($0) },
-            events: campaign.allEvents.sorted(by: { $0.sortOrder < $1.sortOrder }).map { exportEvent($0) }
+            events: campaign.allEvents.sorted(by: { $0.sortOrder < $1.sortOrder }).map { exportEvent($0) },
+            eventTypes: campaign.sortedEventTypes.map { exportEventType($0) }
         )
         try encoder.encode(calendar).write(to: bundleURL.appendingPathComponent("calendar.json"))
 
@@ -284,7 +297,8 @@ enum QuillBundle {
             trackSegments: prop.trackSegments,
             defaultDieType: prop.defaultDieTypeRaw,
             defaultDieQuantity: prop.defaultDieQuantity,
-            allowedEntityTypeID: prop.allowedEntityTypeID?.uuidString
+            allowedEntityTypeID: prop.allowedEntityTypeID?.uuidString,
+            formula: prop.formula
         )
     }
 
@@ -362,8 +376,9 @@ enum QuillBundle {
             name: clock.name,
             description: clock.clockDescription,
             totalSegments: clock.totalSegments,
-            filledSegments: clock.filledSegments,
-            sortOrder: clock.sortOrder
+            filledSegments: clock.filledCount,
+            sortOrder: clock.sortOrder,
+            segmentFills: clock.segmentFills.map(\.rawValue)
         )
     }
 
@@ -373,11 +388,22 @@ enum QuillBundle {
             name: event.name,
             description: event.eventDescription,
             category: event.categoryRaw,
+            eventTypeID: event.eventTypeID?.uuidString,
             startDate: event.startDate,
             endDate: event.endDate,
             entityReferenceIDs: event.entityReferenceIDs.map(\.uuidString),
             associatedClockID: event.associatedClockID?.uuidString,
             sortOrder: event.sortOrder
+        )
+    }
+
+    private static func exportEventType(_ eventType: EventType) -> EventTypeExport {
+        EventTypeExport(
+            id: eventType.id.uuidString,
+            name: eventType.name,
+            iconName: eventType.iconName,
+            colorHex: eventType.colorHex,
+            sortOrder: eventType.sortOrder
         )
     }
 
@@ -454,6 +480,7 @@ enum QuillBundle {
         prop.defaultDieTypeRaw = export.defaultDieType
         prop.defaultDieQuantity = export.defaultDieQuantity
         prop.allowedEntityTypeID = export.allowedEntityTypeID.flatMap { UUID(uuidString: $0) }
+        prop.formula = export.formula
         return prop
     }
 
@@ -523,11 +550,30 @@ enum QuillBundle {
             context.insert(cal)
         }
 
+        // Event types (import before events so events can reference them)
+        if let eventTypeExports = calendarExport.eventTypes {
+            for etExport in eventTypeExports {
+                let et = EventType(
+                    name: etExport.name,
+                    iconName: etExport.iconName,
+                    colorHex: etExport.colorHex,
+                    sortOrder: etExport.sortOrder
+                )
+                if let uuid = UUID(uuidString: etExport.id) { et.id = uuid }
+                et.campaign = campaign
+                context.insert(et)
+            }
+        }
+
         // Clocks
         for clockExport in calendarExport.clocks {
             let clock = Clock(name: clockExport.name, segments: clockExport.totalSegments, description: clockExport.description)
             if let uuid = UUID(uuidString: clockExport.id) { clock.id = uuid }
-            clock.filledSegments = clockExport.filledSegments
+            if let fillStrings = clockExport.segmentFills {
+                clock.segmentFills = fillStrings.compactMap { SegmentFill(rawValue: $0) }
+            } else {
+                clock.segmentFills = Array(repeating: .success, count: clockExport.filledSegments)
+            }
             clock.sortOrder = clockExport.sortOrder
             clock.campaign = campaign
             context.insert(clock)
@@ -545,6 +591,7 @@ enum QuillBundle {
             event.endDate = eventExport.endDate
             event.entityReferenceIDs = eventExport.entityReferenceIDs.compactMap { UUID(uuidString: $0) }
             event.associatedClockID = eventExport.associatedClockID.flatMap { UUID(uuidString: $0) }
+            event.eventTypeID = eventExport.eventTypeID.flatMap { UUID(uuidString: $0) }
             event.sortOrder = eventExport.sortOrder
             event.campaign = campaign
             context.insert(event)
