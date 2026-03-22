@@ -150,62 +150,79 @@ struct EntityTypeEditorView: View {
 
     var body: some View {
         Form {
-            Section("Details") {
-                TextField("Name", text: $entityType.name)
-                TextField("Description", text: $entityType.typeDescription, axis: .vertical)
-                    .lineLimit(2...6)
-            }
-
-            Section("Attached Trait Groups") {
-                ForEach(campaign.allTraitGroups.sorted(by: { $0.sortOrder < $1.sortOrder })) { group in
-                    Toggle(isOn: Binding(
-                        get: { entityType.traitGroupIDs.contains(group.id) },
-                        set: { isOn in
-                            if isOn {
-                                entityType.traitGroupIDs.append(group.id)
-                            } else {
-                                entityType.traitGroupIDs.removeAll { $0 == group.id }
-                            }
-                        }
-                    )) {
-                        VStack(alignment: .leading) {
-                            Text(group.name)
-                            Text(group.sortedProperties.map(\.name).joined(separator: ", "))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                        }
-                    }
-                }
-            }
-
-            Section("Inline Properties") {
-                ForEach(entityType.sortedInlineProperties) { prop in
-                    NavigationLink {
-                        PropertyDefinitionEditorView(property: prop, campaign: campaign)
-                    } label: {
-                        PropertyDefinitionRow(property: prop)
-                    }
-                }
-                .onDelete(perform: deleteInlineProperties)
-
-                Button {
-                    showingNewInlineProperty = true
-                } label: {
-                    Label("Add Inline Property", systemImage: "plus")
-                }
-            }
-
-            Section("Instances") {
-                LabeledContent("Total", value: "\(entityType.allInstances.count)")
-                LabeledContent("Active", value: "\(entityType.allInstances.filter { !$0.isRetired }.count)")
-                LabeledContent("Retired", value: "\(entityType.allInstances.filter { $0.isRetired }.count)")
-            }
+            detailsSection
+            traitGroupsSection
+            inlinePropertiesSection
+            instancesSection
         }
         .navigationTitle("Edit \(entityType.name)")
         .sheet(isPresented: $showingNewInlineProperty) {
-            // Use a dummy trait group to reuse the property creation flow
             NewPropertyDefinitionView(traitGroup: TraitGroup(name: ""), entityType: entityType, campaign: campaign)
+        }
+    }
+
+    @ViewBuilder
+    private var detailsSection: some View {
+        Section("Details") {
+            TextField("Name", text: $entityType.name)
+            TextField("Description", text: $entityType.typeDescription, axis: .vertical)
+                .lineLimit(2...6)
+        }
+    }
+
+    @ViewBuilder
+    private var traitGroupsSection: some View {
+        Section("Attached Trait Groups") {
+            ForEach(campaign.allTraitGroups.sorted(by: { $0.sortOrder < $1.sortOrder })) { group in
+                Toggle(isOn: Binding(
+                    get: { entityType.traitGroupIDs.contains(group.id) },
+                    set: { isOn in
+                        if isOn {
+                            entityType.traitGroupIDs.append(group.id)
+                        } else {
+                            entityType.traitGroupIDs.removeAll { $0 == group.id }
+                        }
+                    }
+                )) {
+                    VStack(alignment: .leading) {
+                        Text(group.name)
+                        Text(group.sortedProperties.map(\.name).joined(separator: ", "))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var inlinePropertiesSection: some View {
+        Section("Inline Properties") {
+            ForEach(entityType.sortedInlineProperties) { prop in
+                NavigationLink {
+                    PropertyDefinitionEditorView(property: prop, campaign: campaign)
+                } label: {
+                    PropertyDefinitionRow(property: prop)
+                }
+            }
+            .onDelete(perform: deleteInlineProperties)
+
+            Button {
+                showingNewInlineProperty = true
+            } label: {
+                Label("Add Inline Property", systemImage: "plus")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var instancesSection: some View {
+        Section("Instances") {
+            let instances = entityType.allInstances
+            LabeledContent("Total", value: "\(instances.count)")
+            LabeledContent("Active", value: "\(instances.filter { !$0.isRetired }.count)")
+            LabeledContent("Retired", value: "\(instances.filter { $0.isRetired }.count)")
         }
     }
 

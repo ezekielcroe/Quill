@@ -12,6 +12,8 @@ struct ClockListView: View {
     var body: some View {
         ScrollView {
             LazyVStack(spacing: 12) {
+                HintBanner.clocks
+                    .padding(.horizontal, 16)
                 if activeClocks.isEmpty && completedClocks.isEmpty {
                     QuillEmptyState(
                         icon: "clock.fill",

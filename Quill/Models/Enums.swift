@@ -148,6 +148,7 @@ enum SidebarDestination: Hashable {
     case sharing
     case export
     case settings
+    case help
 }
 
 // MARK: - Calendar Structs

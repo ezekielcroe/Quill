@@ -1,23 +1,31 @@
 import SwiftUI
 import SwiftData
 
-// MARK: - Section Card
+// MARK: - Section Card (Redesigned)
 
-/// A rounded card container used throughout the app to replace Form sections.
-/// Provides visual grouping with an optional header and consistent styling.
+/// A warm, journal-inspired card container used throughout the app for visual grouping.
+/// Features generous padding, a subtle left accent bar, warm tonal background,
+/// and soft shadow for depth.
 struct SectionCard<Content: View>: View {
     let title: String?
     let icon: String?
+    let accentColor: Color?
     let headerAccessory: AnyView?
     @ViewBuilder let content: () -> Content
+
+    @Environment(\.colorScheme) private var colorScheme
+
+    // MARK: - Initializers
 
     init(
         title: String? = nil,
         icon: String? = nil,
+        accentColor: Color? = nil,
         @ViewBuilder content: @escaping () -> Content
     ) {
         self.title = title
         self.icon = icon
+        self.accentColor = accentColor
         self.headerAccessory = nil
         self.content = content
     }
@@ -25,54 +33,78 @@ struct SectionCard<Content: View>: View {
     init<A: View>(
         title: String? = nil,
         icon: String? = nil,
+        accentColor: Color? = nil,
         @ViewBuilder headerAccessory: () -> A,
         @ViewBuilder content: @escaping () -> Content
     ) {
         self.title = title
         self.icon = icon
+        self.accentColor = accentColor
         self.headerAccessory = AnyView(headerAccessory())
         self.content = content
     }
 
+    // MARK: - Body
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if let title {
-                HStack(spacing: 6) {
-                    if let icon {
-                        Image(systemName: icon)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    Text(title)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    if let headerAccessory {
-                        headerAccessory
-                    }
-                }
-                .padding(.horizontal, 16)
-                .padding(.top, 12)
-                .padding(.bottom, 8)
+        HStack(spacing: 0) {
+            // Left accent bar
+            if let accent = accentColor {
+                RoundedRectangle(cornerRadius: 2)
+                    .fill(accent)
+                    .frame(width: 3)
+                    .padding(.vertical, 8)
             }
 
-            content()
-                .padding(.horizontal, 16)
-                .padding(.bottom, 12)
-                .padding(.top, title == nil ? 12 : 0)
+            VStack(alignment: .leading, spacing: 0) {
+                // Header
+                if let title {
+                    HStack(spacing: 8) {
+                        if let icon {
+                            Image(systemName: icon)
+                                .font(.caption)
+                                .foregroundStyle(accentColor ?? .secondary)
+                        }
+                        Text(title)
+                            .font(QuillTheme.cardHeaderFont)
+                            .foregroundStyle(.primary.opacity(0.7))
+                        Spacer()
+                        if let headerAccessory {
+                            headerAccessory
+                        }
+                    }
+                    .padding(.horizontal, QuillTheme.cardPaddingH)
+                    .padding(.top, QuillTheme.cardPaddingV)
+                    .padding(.bottom, 10)
+                }
+
+                // Content
+                content()
+                    .padding(.horizontal, QuillTheme.cardPaddingH)
+                    .padding(.bottom, QuillTheme.cardPaddingV)
+                    .padding(.top, title == nil ? QuillTheme.cardPaddingV : 0)
+            }
         }
-        .background(.background)
-        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .background(cardBackground)
+        .clipShape(RoundedRectangle(cornerRadius: QuillTheme.cardRadius))
         .overlay(
-            RoundedRectangle(cornerRadius: 10)
-                .strokeBorder(.separator.opacity(0.5), lineWidth: 0.5)
+            RoundedRectangle(cornerRadius: QuillTheme.cardRadius)
+                .strokeBorder(QuillTheme.warmBorder, lineWidth: 0.5)
         )
+        .quillCardShadow()
+    }
+
+    private var cardBackground: Color {
+        colorScheme == .dark
+            ? QuillTheme.parchmentDark
+            : QuillTheme.parchment
     }
 }
 
 // MARK: - Property Row
 
-/// A single property row inside a SectionCard. Provides consistent padding and optional divider.
+/// A single property row inside a SectionCard.
+/// Provides consistent vertical padding and an optional divider.
 struct PropertyRow<Content: View>: View {
     let showDivider: Bool
     @ViewBuilder let content: () -> Content
@@ -85,9 +117,10 @@ struct PropertyRow<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             content()
-                .padding(.vertical, 6)
+                .padding(.vertical, QuillTheme.propertyRowPaddingV)
             if showDivider {
                 Divider()
+                    .opacity(0.5)
             }
         }
     }
@@ -108,8 +141,8 @@ struct StatPill: View {
                 .fontWeight(.medium)
         }
         .font(.caption)
-        .padding(.horizontal, 8)
-        .padding(.vertical, 3)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 4)
         .background(.fill.tertiary)
         .clipShape(Capsule())
     }
@@ -150,8 +183,8 @@ struct VisibilityBadge: View {
         }
         .font(.caption2)
         .foregroundStyle(badgeColor)
-        .padding(.horizontal, 6)
-        .padding(.vertical, 2)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 3)
         .background(badgeColor.opacity(0.1))
         .clipShape(Capsule())
     }
@@ -172,8 +205,8 @@ struct RetiredBadge: View {
         Text("Retired")
             .font(.caption2.weight(.medium))
             .foregroundStyle(.secondary)
-            .padding(.horizontal, 7)
-            .padding(.vertical, 2)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
             .background(.secondary.opacity(0.12))
             .clipShape(Capsule())
     }
@@ -229,8 +262,10 @@ struct QuickCreateField: View {
     @State private var text = ""
     @FocusState private var isFocused: Bool
 
+    @Environment(\.colorScheme) private var colorScheme
+
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 10) {
             Image(systemName: "plus.circle.fill")
                 .foregroundStyle(.accent)
                 .font(.title3)
@@ -245,13 +280,17 @@ struct QuickCreateField: View {
                     text = ""
                 }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .background(.background)
-        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .background(
+            colorScheme == .dark
+                ? QuillTheme.parchmentDark
+                : QuillTheme.parchment
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 10))
         .overlay(
-            RoundedRectangle(cornerRadius: 8)
-                .strokeBorder(.separator, lineWidth: 0.5)
+            RoundedRectangle(cornerRadius: 10)
+                .strokeBorder(QuillTheme.warmBorder, lineWidth: 0.5)
         )
     }
 }
@@ -261,6 +300,8 @@ struct QuickCreateField: View {
 /// A compact clock display for the dashboard.
 struct DashboardClockCard: View {
     @Bindable var clock: Clock
+
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         HStack(spacing: 10) {
@@ -321,13 +362,18 @@ struct DashboardClockCard: View {
                 .disabled(clock.isComplete)
             }
         }
-        .padding(10)
-        .background(.background)
-        .clipShape(RoundedRectangle(cornerRadius: 8))
-        .overlay(
-            RoundedRectangle(cornerRadius: 8)
-                .strokeBorder(.separator.opacity(0.5), lineWidth: 0.5)
+        .padding(12)
+        .background(
+            colorScheme == .dark
+                ? QuillTheme.parchmentDark
+                : QuillTheme.parchment
         )
+        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .overlay(
+            RoundedRectangle(cornerRadius: 10)
+                .strokeBorder(QuillTheme.warmBorder, lineWidth: 0.5)
+        )
+        .quillCardShadow()
         .opacity(clock.isComplete ? 0.6 : 1.0)
     }
 }
@@ -342,26 +388,31 @@ struct QuillEmptyState: View {
     var action: (() -> Void)?
 
     var body: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 14) {
             Image(systemName: icon)
-                .font(.system(size: 40))
+                .font(.system(size: 44))
                 .foregroundStyle(.tertiary)
+
             Text(title)
                 .font(.title3.weight(.semibold))
                 .foregroundStyle(.secondary)
+
             Text(message)
                 .font(.subheadline)
                 .foregroundStyle(.tertiary)
                 .multilineTextAlignment(.center)
-                .frame(maxWidth: 280)
+                .frame(maxWidth: 300)
+                .lineSpacing(2)
+
             if let buttonTitle, let action {
                 Button(action: action) {
                     Text(buttonTitle)
-                        .padding(.horizontal, 12)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 4)
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.regular)
-                .padding(.top, 4)
+                .padding(.top, 6)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

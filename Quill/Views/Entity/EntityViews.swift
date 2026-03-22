@@ -316,25 +316,34 @@ struct NewEntityView: View {
     }
 }
 
-// MARK: - Entity Detail View (ScrollView + Cards)
+// MARK: - Entity Detail View (Refactored)
+
+/// Refactored entity detail with:
+/// - "Duplicate" action in the overflow menu (Phase 2.3)
+/// - Tappable entity names in References and Timeline cards (Phase 2.5)
+/// - QuillTheme spacing and background
 
 struct EntityDetailView: View {
     @Bindable var entity: EntityInstance
     @Bindable var campaign: Campaign
     @Environment(\.modelContext) private var modelContext
-    @Environment(\.undoManager) private var undoManager
     @State private var showRetireConfirmation = false
+
+    /// Optional callback for navigating to another entity (used by regular-width layout).
+    /// In compact layout, NavigationLink handles this via the NavigationStack path.
+    var onNavigateToEntity: ((EntityInstance) -> Void)?
+    var onNavigateToDay: ((CalendarDate) -> Void)?
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: QuillTheme.sectionSpacing) {
                 // ── Header ──
                 entityHeader
-                    .padding(.horizontal, 24)
+                    .padding(.horizontal, QuillTheme.pageInset)
                     .padding(.top, 16)
 
                 Divider()
-                    .padding(.horizontal, 24)
+                    .padding(.horizontal, QuillTheme.pageInset)
 
                 // ── Trait Group Cards ──
                 if let entityType = entity.entityType {
@@ -346,7 +355,11 @@ struct EntityDetailView: View {
 
                     // Inline properties card
                     if !entityType.sortedInlineProperties.isEmpty {
-                        SectionCard(title: entityType.name, icon: entityType.iconName) {
+                        SectionCard(
+                            title: entityType.name,
+                            icon: entityType.iconName,
+                            accentColor: Color(hex: entityType.colorHex)
+                        ) {
                             ForEach(Array(entityType.sortedInlineProperties.enumerated()), id: \.element.id) { index, def in
                                 PropertyRow(showDivider: index < entityType.sortedInlineProperties.count - 1) {
                                     PropertyValueEditorView(
@@ -357,17 +370,17 @@ struct EntityDetailView: View {
                                 }
                             }
                         }
-                        .padding(.horizontal, 24)
+                        .padding(.horizontal, QuillTheme.pageInset)
                     }
                 }
 
                 // ── Cross-References Card ──
                 referencesCard
-                    .padding(.horizontal, 24)
-                
+                    .padding(.horizontal, QuillTheme.pageInset)
+
                 // ── Timeline Card (Event Backlinks) ──
                 timelineCard
-                    .padding(.horizontal, 24)
+                    .padding(.horizontal, QuillTheme.pageInset)
 
                 // ── Metadata Card ──
                 SectionCard(title: "Info", icon: "info.circle") {
@@ -377,14 +390,12 @@ struct EntityDetailView: View {
                         metadataRow("Modified", value: entity.modifiedAt.formatted(date: .abbreviated, time: .shortened))
                     }
                 }
-                .padding(.horizontal, 24)
+                .padding(.horizontal, QuillTheme.pageInset)
 
                 Spacer(minLength: 40)
             }
         }
-        #if os(macOS)
-        .background(Color(.windowBackgroundColor).opacity(0.5))
-        #endif
+        .background(QuillTheme.canvasBackground)
         .navigationTitle(entity.name)
         .onChange(of: entity.name) { _, _ in entity.modifiedAt = Date() }
         .confirmationDialog(
@@ -407,18 +418,15 @@ struct EntityDetailView: View {
     private var entityHeader: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top, spacing: 14) {
-                // Type badge
                 if let entityType = entity.entityType {
                     EntityTypeBadge(entityType, size: 48)
                 }
 
                 VStack(alignment: .leading, spacing: 4) {
-                    // Editable name
                     TextField("Name", text: $entity.name)
                         .font(.title2.weight(.bold))
                         .textFieldStyle(.plain)
 
-                    // Type label + retired badge
                     HStack(spacing: 8) {
                         if let typeName = entity.entityType?.name {
                             Text(typeName)
@@ -433,9 +441,18 @@ struct EntityDetailView: View {
 
                 Spacer()
 
-                // Retire / Restore button
+                // Overflow menu with Duplicate, Retire/Restore
                 if !campaign.isReadOnly {
                     Menu {
+                        // Duplicate
+                        Button {
+                            duplicateEntity()
+                        } label: {
+                            Label("Duplicate", systemImage: "doc.on.doc")
+                        }
+
+                        Divider()
+
                         if entity.isRetired {
                             Button {
                                 entity.unretire()
@@ -459,13 +476,52 @@ struct EntityDetailView: View {
                 }
             }
 
-            // Editable description
             TextField("Description...", text: $entity.instanceDescription, axis: .vertical)
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .textFieldStyle(.plain)
                 .lineLimit(1...6)
         }
+    }
+
+    // MARK: - Duplicate Entity (Phase 2.3)
+
+    private func duplicateEntity() {
+        guard let entityType = entity.entityType else { return }
+
+        let copy = EntityInstance(
+            name: "\(entity.name) (Copy)",
+            entityType: entityType,
+            campaign: campaign
+        )
+        copy.instanceDescription = entity.instanceDescription
+
+        modelContext.insert(copy)
+
+        // Copy all property values
+        for originalValue in entity.allPropertyValues {
+            guard let def = originalValue.propertyDefinition else { continue }
+            let newValue = PropertyValue(propertyDefinition: def)
+            newValue.entityInstance = copy
+            newValue.numberValue = originalValue.numberValue
+            newValue.textValue = originalValue.textValue
+            newValue.boolValue = originalValue.boolValue
+            newValue.dieTypeRaw = originalValue.dieTypeRaw
+            newValue.dieQuantity = originalValue.dieQuantity
+            newValue.enumValue = originalValue.enumValue
+            newValue.trackFilledSegments = originalValue.trackFilledSegments
+            newValue.referenceEntityID = originalValue.referenceEntityID
+            newValue.multiReferenceData = originalValue.multiReferenceData
+            modelContext.insert(newValue)
+        }
+
+        // Copy visibility overrides
+        copy.visibilityOverrides = entity.visibilityOverrides
+
+        campaign.modifiedAt = Date()
+
+        // Navigate to the new entity
+        onNavigateToEntity?(copy)
     }
 
     // MARK: - Trait Group Card
@@ -493,17 +549,16 @@ struct EntityDetailView: View {
                 }
             }
         )
-        .padding(.horizontal, 24)
+        .padding(.horizontal, QuillTheme.pageInset)
     }
-    
-    // MARK: - Timeline Card (Event Backlinks)
+
+    // MARK: - Timeline Card (Event Backlinks) — Tappable (Phase 2.5)
 
     @ViewBuilder
     private var timelineCard: some View {
         let linkedEvents = campaign.allEvents
             .filter { $0.entityReferenceIDs.contains(entity.id) }
             .sorted { a, b in
-                // Sort by date: year, month, day. Undated events last.
                 guard let ad = a.startDate else { return false }
                 guard let bd = b.startDate else { return true }
                 if ad.year != bd.year { return ad.year < bd.year }
@@ -518,89 +573,85 @@ struct EntityDetailView: View {
             ) {
                 ForEach(Array(linkedEvents.enumerated()), id: \.element.id) { index, event in
                     VStack(alignment: .leading, spacing: 0) {
-                        HStack(alignment: .top, spacing: 10) {
-                            // Event type indicator
-                            if let eventType = event.resolvedEventType(in: campaign) {
-                                Circle()
-                                    .fill(Color(hex: eventType.colorHex))
-                                    .frame(width: 8, height: 8)
-                                    .padding(.top, 5)
-                            } else {
-                                Circle()
-                                    .fill(event.category == .session ? Color.blue : Color.orange)
-                                    .frame(width: 8, height: 8)
-                                    .padding(.top, 5)
+                        // Tappable event row — navigates to calendar day
+                        Button {
+                            if let day = event.startDate {
+                                onNavigateToDay?(day)
                             }
-
-                            VStack(alignment: .leading, spacing: 3) {
-                                HStack {
-                                    Text(event.name)
-                                        .font(.subheadline.weight(.medium))
-                                    Spacer()
-                                    // Event type badge
-                                    if let eventType = event.resolvedEventType(in: campaign) {
-                                        Label(eventType.name, systemImage: eventType.iconName)
-                                            .font(.caption2)
-                                            .foregroundStyle(Color(hex: eventType.colorHex))
-                                            .padding(.horizontal, 6)
-                                            .padding(.vertical, 2)
-                                            .background(.fill.tertiary)
-                                            .clipShape(Capsule())
-                                    } else {
-                                        Text(event.category.displayName)
-                                            .font(.caption2)
-                                            .padding(.horizontal, 6)
-                                            .padding(.vertical, 2)
-                                            .background(.fill.tertiary)
-                                            .clipShape(Capsule())
-                                    }
+                        } label: {
+                            HStack(alignment: .top, spacing: 10) {
+                                if let eventType = event.resolvedEventType(in: campaign) {
+                                    Circle()
+                                        .fill(Color(hex: eventType.colorHex))
+                                        .frame(width: 8, height: 8)
+                                        .padding(.top, 5)
+                                } else {
+                                    Circle()
+                                        .fill(event.category == .session ? Color.blue : Color.orange)
+                                        .frame(width: 8, height: 8)
+                                        .padding(.top, 5)
                                 }
 
-                                // Date
-                                if let start = event.startDate {
-                                    HStack(spacing: 4) {
-                                        Image(systemName: "calendar")
-                                            .font(.caption2)
-                                        Text(start.displayString(in: campaign.calendarSystem))
-                                            .font(.caption)
-                                        if let end = event.endDate {
-                                            Text("→ \(end.displayString(in: campaign.calendarSystem))")
-                                                .font(.caption)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    HStack {
+                                        Text(event.name)
+                                            .font(.subheadline.weight(.medium))
+                                        Spacer()
+                                        if let eventType = event.resolvedEventType(in: campaign) {
+                                            Label(eventType.name, systemImage: eventType.iconName)
+                                                .font(.caption2)
+                                                .foregroundStyle(Color(hex: eventType.colorHex))
+                                                .padding(.horizontal, 6)
+                                                .padding(.vertical, 2)
+                                                .background(.fill.tertiary)
+                                                .clipShape(Capsule())
                                         }
                                     }
-                                    .foregroundStyle(.secondary)
-                                }
 
-                                // Description excerpt
-                                if !event.eventDescription.isEmpty {
-                                    Text(event.eventDescription)
-                                        .font(.caption)
-                                        .foregroundStyle(.tertiary)
-                                        .lineLimit(2)
-                                }
-
-                                // Associated clock mini-display
-                                if let clock = event.associatedClock(in: campaign) {
-                                    HStack(spacing: 4) {
-                                        ClockFace(
-                                            fills: clock.segmentFills,
-                                            total: clock.totalSegments,
-                                            size: 16
-                                        )
-                                        Text(clock.name)
-                                            .font(.caption2)
-                                        Text("(\(clock.filledCount)/\(clock.totalSegments))")
-                                            .font(.caption2)
-                                            .foregroundStyle(.secondary)
+                                    if let start = event.startDate {
+                                        HStack(spacing: 4) {
+                                            Image(systemName: "calendar")
+                                                .font(.caption2)
+                                            Text(start.displayString(in: campaign.calendarSystem))
+                                                .font(.caption)
+                                            if let end = event.endDate {
+                                                Text("→ \(end.displayString(in: campaign.calendarSystem))")
+                                                    .font(.caption)
+                                            }
+                                        }
+                                        .foregroundStyle(.secondary)
                                     }
-                                    .padding(.top, 2)
+
+                                    if !event.eventDescription.isEmpty {
+                                        Text(event.eventDescription)
+                                            .font(.caption)
+                                            .foregroundStyle(.tertiary)
+                                            .lineLimit(2)
+                                    }
+
+                                    if let clock = event.associatedClock(in: campaign) {
+                                        HStack(spacing: 4) {
+                                            ClockFace(
+                                                fills: clock.segmentFills,
+                                                total: clock.totalSegments,
+                                                size: 16
+                                            )
+                                            Text(clock.name)
+                                                .font(.caption2)
+                                            Text("(\(clock.filledCount)/\(clock.totalSegments))")
+                                                .font(.caption2)
+                                                .foregroundStyle(.secondary)
+                                        }
+                                        .padding(.top, 2)
+                                    }
                                 }
                             }
+                            .padding(.vertical, 6)
                         }
-                        .padding(.vertical, 6)
+                        .buttonStyle(.plain)
 
                         if index < linkedEvents.count - 1 {
-                            Divider()
+                            Divider().opacity(0.5)
                         }
                     }
                 }
@@ -608,7 +659,7 @@ struct EntityDetailView: View {
         }
     }
 
-    // MARK: - References Card
+    // MARK: - References Card — Tappable (Phase 2.5)
 
     @ViewBuilder
     private var referencesCard: some View {
@@ -625,48 +676,66 @@ struct EntityDetailView: View {
         if !refValues.isEmpty || !referencedBy.isEmpty {
             SectionCard(title: "References", icon: "link") {
                 VStack(spacing: 0) {
+                    // Outgoing references
                     ForEach(refValues) { val in
                         if let defName = val.propertyDefinition?.name,
                            let refID = val.referenceEntityID,
                            let target = campaign.allEntityInstances.first(where: { $0.id == refID }) {
                             PropertyRow(showDivider: true) {
-                                HStack {
-                                    Text(defName)
-                                        .font(.subheadline)
-                                        .foregroundStyle(.secondary)
-                                    Spacer()
-                                    HStack(spacing: 6) {
-                                        if let targetType = target.entityType {
-                                            Image(systemName: targetType.iconName)
-                                                .font(.caption)
-                                                .foregroundStyle(Color(hex: targetType.colorHex))
-                                        }
-                                        Text(target.name)
+                                Button {
+                                    onNavigateToEntity?(target)
+                                } label: {
+                                    HStack {
+                                        Text(defName)
                                             .font(.subheadline)
+                                            .foregroundStyle(.secondary)
+                                        Spacer()
+                                        HStack(spacing: 6) {
+                                            if let targetType = target.entityType {
+                                                Image(systemName: targetType.iconName)
+                                                    .font(.caption)
+                                                    .foregroundStyle(Color(hex: targetType.colorHex))
+                                            }
+                                            Text(target.name)
+                                                .font(.subheadline)
+                                            Image(systemName: "chevron.right")
+                                                .font(.caption2)
+                                                .foregroundStyle(.tertiary)
+                                        }
                                     }
                                 }
+                                .buttonStyle(.plain)
                             }
                         }
                     }
 
+                    // Incoming references (referenced by)
                     if !referencedBy.isEmpty {
                         ForEach(Array(referencedBy.enumerated()), id: \.element.id) { index, other in
                             PropertyRow(showDivider: index < referencedBy.count - 1) {
-                                HStack {
-                                    Text("Referenced by")
-                                        .font(.caption)
-                                        .foregroundStyle(.tertiary)
-                                    Spacer()
-                                    HStack(spacing: 6) {
-                                        if let otherType = other.entityType {
-                                            Image(systemName: otherType.iconName)
-                                                .font(.caption)
-                                                .foregroundStyle(Color(hex: otherType.colorHex))
+                                Button {
+                                    onNavigateToEntity?(other)
+                                } label: {
+                                    HStack {
+                                        Text("Referenced by")
+                                            .font(.caption)
+                                            .foregroundStyle(.tertiary)
+                                        Spacer()
+                                        HStack(spacing: 6) {
+                                            if let otherType = other.entityType {
+                                                Image(systemName: otherType.iconName)
+                                                    .font(.caption)
+                                                    .foregroundStyle(Color(hex: otherType.colorHex))
+                                            }
+                                            Text(other.name)
+                                                .font(.subheadline)
+                                            Image(systemName: "chevron.right")
+                                                .font(.caption2)
+                                                .foregroundStyle(.tertiary)
                                         }
-                                        Text(other.name)
-                                            .font(.subheadline)
                                     }
                                 }
+                                .buttonStyle(.plain)
                             }
                         }
                     }
@@ -688,6 +757,7 @@ struct EntityDetailView: View {
         }
     }
 }
+
 
 // MARK: - Property Value Editor
 

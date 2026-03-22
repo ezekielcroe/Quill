@@ -11,6 +11,11 @@ struct TraitGroupListView: View {
 
     var body: some View {
         List(selection: $selectedTraitGroupID) {
+            Section {
+                    HintBanner.traitGroups
+                        .listRowSeparator(.hidden)
+                        .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+                }
             ForEach(sortedGroups) { group in
                 TraitGroupRow(group: group)
                     .tag(group.id)
@@ -40,6 +45,7 @@ struct TraitGroupListView: View {
         }
         .sheet(isPresented: $showingNewGroup) {
             NewTraitGroupView(campaign: campaign)
+                .quillSheet()
         }
     }
 
@@ -66,7 +72,6 @@ struct TraitGroupRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            // Visibility indicator
             Image(systemName: group.defaultVisibility.iconName)
                 .font(.caption)
                 .foregroundStyle(visibilityColor)
@@ -101,7 +106,7 @@ struct TraitGroupRow: View {
     }
 }
 
-// MARK: - Trait Group Detail View (Inspector — ScrollView + SectionCard)
+// MARK: - Trait Group Detail View (with Property Reordering)
 
 struct TraitGroupDetailView: View {
     @Bindable var traitGroup: TraitGroup
@@ -112,7 +117,7 @@ struct TraitGroupDetailView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: QuillTheme.sectionSpacing) {
                 // Header
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(alignment: .top) {
@@ -131,10 +136,10 @@ struct TraitGroupDetailView: View {
                         .textFieldStyle(.plain)
                         .lineLimit(1...4)
                 }
-                .padding(.horizontal, 24)
+                .padding(.horizontal, QuillTheme.pageInset)
                 .padding(.top, 16)
 
-                Divider().padding(.horizontal, 24)
+                Divider().padding(.horizontal, QuillTheme.pageInset)
 
                 // Visibility picker
                 SectionCard(title: "Default Visibility", icon: "eye") {
@@ -148,9 +153,9 @@ struct TraitGroupDetailView: View {
                     }
                     .pickerStyle(.segmented)
                 }
-                .padding(.horizontal, 24)
+                .padding(.horizontal, QuillTheme.pageInset)
 
-                // Properties
+                // Properties — with drag reordering
                 SectionCard(
                     title: "Properties (\(traitGroup.allProperties.count))",
                     icon: "list.bullet",
@@ -168,20 +173,34 @@ struct TraitGroupDetailView: View {
                                 .foregroundStyle(.secondary)
                                 .padding(.vertical, 8)
                         } else {
+                            // Reorderable property list
                             ForEach(Array(traitGroup.sortedProperties.enumerated()), id: \.element.id) { index, prop in
                                 VStack(alignment: .leading, spacing: 0) {
-                                    Button {
-                                        editingProperty = prop
-                                    } label: {
-                                        PropertyDefinitionCard(property: prop)
+                                    HStack(spacing: 0) {
+                                        // Drag handle
+                                        Image(systemName: "line.3.horizontal")
+                                            .font(.caption)
+                                            .foregroundStyle(.tertiary)
+                                            .frame(width: 24)
+                                            .padding(.trailing, 6)
+
+                                        // Property card
+                                        Button {
+                                            editingProperty = prop
+                                        } label: {
+                                            PropertyDefinitionCard(property: prop)
+                                        }
+                                        .buttonStyle(.plain)
                                     }
-                                    .buttonStyle(.plain)
 
                                     if index < traitGroup.sortedProperties.count - 1 {
                                         Divider()
+                                            .opacity(0.5)
+                                            .padding(.leading, 30)
                                     }
                                 }
                             }
+                            .onMove(perform: moveProperties)
                             .onDelete { offsets in
                                 let sorted = traitGroup.sortedProperties
                                 for i in offsets { modelContext.delete(sorted[i]) }
@@ -189,7 +208,7 @@ struct TraitGroupDetailView: View {
                         }
                     }
                 )
-                .padding(.horizontal, 24)
+                .padding(.horizontal, QuillTheme.pageInset)
 
                 // Usage — which entity types use this group
                 let usingTypes = campaign.allEntityTypes.filter { $0.traitGroupIDs.contains(traitGroup.id) }
@@ -213,7 +232,7 @@ struct TraitGroupDetailView: View {
                         }
                     }
                 }
-                .padding(.horizontal, 24)
+                .padding(.horizontal, QuillTheme.pageInset)
 
                 // Delete
                 if !campaign.isReadOnly {
@@ -224,17 +243,16 @@ struct TraitGroupDetailView: View {
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.bordered)
-                    .padding(.horizontal, 24)
+                    .padding(.horizontal, QuillTheme.pageInset)
                 }
 
                 Spacer(minLength: 40)
             }
         }
-        #if os(macOS)
-        .background(Color(.windowBackgroundColor).opacity(0.5))
-        #endif
+        .background(QuillTheme.canvasBackground)
         .sheet(isPresented: $showingNewProperty) {
             NewPropertyDefinitionView(traitGroup: traitGroup, campaign: campaign)
+                .quillSheet()
         }
         .sheet(item: $editingProperty) { prop in
             NavigationStack {
@@ -248,6 +266,16 @@ struct TraitGroupDetailView: View {
             #if os(macOS)
             .frame(minWidth: 420, minHeight: 350)
             #endif
+        }
+    }
+
+    // MARK: - Property Reordering
+
+    private func moveProperties(from source: IndexSet, to destination: Int) {
+        var sorted = traitGroup.sortedProperties
+        sorted.move(fromOffsets: source, toOffset: destination)
+        for (index, prop) in sorted.enumerated() {
+            prop.sortOrder = index
         }
     }
 }
@@ -302,7 +330,7 @@ struct PropertyDefinitionCard: View {
                             .lineLimit(1)
                     }
                     if property.propertyType == .computed, let formula = property.formula {
-                        Text(formula)
+                        Text("= \(formula)")
                             .font(.caption2.monospaced())
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
@@ -312,15 +340,12 @@ struct PropertyDefinitionCard: View {
 
             Spacer()
 
+            // Visibility indicator
             Image(systemName: property.visibility.iconName)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-
-            Image(systemName: "chevron.right")
                 .font(.caption2)
-                .foregroundStyle(.quaternary)
+                .foregroundStyle(property.visibility == .partyVisible ? .green : .orange)
         }
-        .padding(.vertical, 6)
+        .padding(.vertical, QuillTheme.propertyRowPaddingV)
     }
 }
 
@@ -373,7 +398,7 @@ struct NewTraitGroupView: View {
     }
 }
 
-// MARK: - Property Definition Row (kept for backward compat — used by EntityTypeViews)
+// MARK: - Property Definition Row (used by EntityTypeViews)
 
 struct PropertyDefinitionRow: View {
     let property: PropertyDefinition
@@ -510,7 +535,6 @@ struct NewPropertyDefinitionView: View {
             }
         case .boolean:
             EmptyView()
-            
         case .computed:
             Section("Formula") {
                 TextField("e.g. floor(({Strength} - 10) / 2)", text: $formulaText, axis: .vertical)
@@ -542,70 +566,5 @@ struct NewPropertyDefinitionView: View {
         if let entityType { prop.entityType = entityType } else { prop.traitGroup = traitGroup }
         modelContext.insert(prop)
         dismiss()
-    }
-}
-
-// MARK: - Property Definition Editor (Sheet)
-
-struct PropertyDefinitionEditorView: View {
-    @Bindable var property: PropertyDefinition
-    var campaign: Campaign
-
-    var body: some View {
-        Form {
-            Section("Details") {
-                TextField("Name", text: $property.name)
-                TextField("Description", text: $property.propertyDescription, axis: .vertical).lineLimit(2...6)
-                LabeledContent("Type", value: property.propertyType.displayName)
-            }
-            Section("Visibility") {
-                Picker("Visibility", selection: Binding(get: { property.visibility }, set: { property.visibility = $0 })) {
-                    ForEach(Visibility.allCases) { v in Label(v.displayName, systemImage: v.iconName).tag(v) }
-                }
-            }
-            switch property.propertyType {
-            case .number:
-                Section("Number Options") {
-                    Toggle("Decimal values", isOn: $property.isDecimal)
-                    HStack { TextField("Soft Min", value: $property.softMin, format: .number); TextField("Soft Max", value: $property.softMax, format: .number) }
-                }
-            case .text:
-                Section("Text Options") { Toggle("Mechanical tag", isOn: $property.isTag) }
-            case .enumeration:
-                Section("Options") {
-                    ForEach(property.enumOptions ?? [], id: \.self) { option in Text(option) }
-                    Text("Edit by recreating the property to change options.").font(.caption).foregroundStyle(.secondary)
-                }
-            case .track:
-                Section("Track Options") {
-                    Stepper("Segments: \(property.trackSegments ?? 4)", value: Binding(get: { property.trackSegments ?? 4 }, set: { property.trackSegments = $0 }), in: 1...20)
-                }
-            case .dieValue:
-                Section("Die Options") {
-                    Picker("Default Die", selection: Binding(get: { property.defaultDieType ?? .d6 }, set: { property.defaultDieType = $0 })) {
-                        ForEach(DieType.allCases) { die in Text(die.rawValue).tag(die) }
-                    }
-                }
-            case .boolean, .reference, .multiReference:
-                EmptyView()
-            
-            case .computed:
-                Section("Formula") {
-                    TextField("Formula expression", text: Binding(
-                        get: { property.formula ?? "" },
-                        set: { property.formula = $0.isEmpty ? nil : $0 }
-                    ), axis: .vertical)
-                    .lineLimit(2...4)
-                    .font(.body.monospaced())
-                    Text("Reference other number properties using {Property Name}.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Text("Functions: floor(), ceil(), round(), abs(), min(a,b), max(a,b)")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
-        }
-        .navigationTitle(property.name)
     }
 }

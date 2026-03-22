@@ -53,6 +53,28 @@ extension SidebarDestination: Identifiable {
         case .sharing: return "sharing"
         case .export: return "export"
         case .settings: return "settings"
+        case .help: return "help"
         }
+    }
+}
+
+// MARK: - Adaptive Layout Helpers
+
+extension View {
+    /// Apply different modifiers based on horizontal size class.
+    @ViewBuilder
+    func adaptiveHorizontalPadding() -> some View {
+        self.padding(.horizontal, QuillTheme.pageInset)
+    }
+
+    /// Consistent sheet presentation for iOS with detents.
+    @ViewBuilder
+    func quillSheet() -> some View {
+        #if os(iOS)
+        self.presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
+        #else
+        self
+        #endif
     }
 }

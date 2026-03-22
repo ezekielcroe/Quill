@@ -1,6 +1,13 @@
 import SwiftUI
 import SwiftData
 
+// MARK: - Event Editor View (Refactored)
+
+/// Refactored event editor with:
+/// - Visual event type selector (horizontal scroll of colored capsules)
+/// - Searchable, type-grouped entity picker (replaces flat toggle list)
+/// - Improved layout for compact width
+
 struct EventEditorView: View {
     @Bindable var campaign: Campaign
     let calendarSystem: CalendarSystem
@@ -32,6 +39,9 @@ struct EventEditorView: View {
     @State private var newClockDescription = ""
     @State private var newClockSegments = 4
 
+    // MARK: - Entity Picker Sheet
+    @State private var showingEntityPicker = false
+
     private var isEditing: Bool { event != nil }
     private let commonSegments = [4, 6, 8, 10, 12]
 
@@ -41,6 +51,7 @@ struct EventEditorView: View {
         NavigationStack {
             Form {
                 identitySection
+                eventTypeSection
                 dateSection
                 descriptionSection
                 entityReferencesSection
@@ -73,18 +84,25 @@ struct EventEditorView: View {
     private var identitySection: some View {
         Section {
             TextField("Event Name", text: $name)
+        }
+    }
 
-            Picker("Type", selection: $selectedEventTypeID) {
-                Text("None").tag(UUID?.none)
-                ForEach(campaign.sortedEventTypes) { eventType in
-                    Label {
-                        Text(eventType.name)
-                    } icon: {
-                        Image(systemName: eventType.iconName)
-                            .foregroundStyle(Color(hex: eventType.colorHex))
+    // MARK: - Event Type (Visual Selector)
+
+    @ViewBuilder
+    private var eventTypeSection: some View {
+        Section("Event Type") {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(campaign.sortedEventTypes) { eventType in
+                        EventTypeCapsule(
+                            eventType: eventType,
+                            isSelected: selectedEventTypeID == eventType.id,
+                            onTap: { selectedEventTypeID = eventType.id }
+                        )
                     }
-                    .tag(UUID?.some(eventType.id))
                 }
+                .padding(.vertical, 4)
             }
         }
     }
@@ -112,45 +130,75 @@ struct EventEditorView: View {
         }
     }
 
-    // MARK: - Entity References
+    // MARK: - Entity References (Searchable Picker)
 
     @ViewBuilder
     private var entityReferencesSection: some View {
-        Section("Entity References") {
-            if campaign.allEntityInstances.isEmpty {
-                Text("No entities to reference.")
-                    .foregroundStyle(.secondary)
-            } else {
-                ForEach(sortedEntities) { entity in
-                    Toggle(isOn: entityBinding(for: entity.id)) {
-                        HStack {
-                            Text(entity.name)
-                            if entity.isRetired {
-                                Text("(retired)")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
+        Section {
+            // Selected entities preview
+            if selectedEntityIDs.isEmpty {
+                Button {
+                    showingEntityPicker = true
+                } label: {
+                    HStack {
+                        Label("Link Entities", systemImage: "link")
+                        Spacer()
+                        Text("None")
+                            .foregroundStyle(.secondary)
                     }
                 }
+            } else {
+                // Show selected entities as compact list
+                ForEach(selectedEntitiesSorted) { entity in
+                    HStack(spacing: 10) {
+                        if let type = entity.entityType {
+                            Image(systemName: type.iconName)
+                                .font(.caption)
+                                .foregroundStyle(Color(hex: type.colorHex))
+                                .frame(width: 20)
+                        }
+                        Text(entity.name)
+                            .font(.subheadline)
+                        if entity.isRetired {
+                            Text("(retired)")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Button {
+                            selectedEntityIDs.remove(entity.id)
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .foregroundStyle(.secondary)
+                                .font(.caption)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+
+                Button {
+                    showingEntityPicker = true
+                } label: {
+                    Label("Edit Links (\(selectedEntityIDs.count))", systemImage: "pencil")
+                        .font(.subheadline)
+                }
             }
+        } header: {
+            Text("Linked Entities")
+        }
+        .sheet(isPresented: $showingEntityPicker) {
+            EntityPickerSheet(
+                campaign: campaign,
+                selectedEntityIDs: $selectedEntityIDs
+            )
+            .quillSheet()
         }
     }
 
-    private var sortedEntities: [EntityInstance] {
-        campaign.allEntityInstances.sorted {
-            $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
-        }
-    }
-
-    private func entityBinding(for id: UUID) -> Binding<Bool> {
-        Binding(
-            get: { selectedEntityIDs.contains(id) },
-            set: { isOn in
-                if isOn { selectedEntityIDs.insert(id) }
-                else { selectedEntityIDs.remove(id) }
-            }
-        )
+    private var selectedEntitiesSorted: [EntityInstance] {
+        campaign.allEntityInstances
+            .filter { selectedEntityIDs.contains($0.id) }
+            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 
     // MARK: - Associated Clock
@@ -329,7 +377,7 @@ struct EventEditorView: View {
             description = event.eventDescription
             selectedEventTypeID = event.eventTypeID
 
-            // Legacy migration: map old category to new event type
+            // Legacy migration
             if event.eventTypeID == nil {
                 let legacyName = event.category == .session ? "Session" : "Narrative"
                 selectedEventTypeID = campaign.allEventTypes.first(where: { $0.name == legacyName })?.id
@@ -351,7 +399,6 @@ struct EventEditorView: View {
                 endDay = end.day
             }
         } else {
-            // Default date from calendar day or current campaign date
             if let d = defaultDate ?? calendarSystem.currentDate {
                 startYear = d.year
                 startMonthIndex = d.monthIndex
@@ -360,8 +407,6 @@ struct EventEditorView: View {
                 endMonthIndex = d.monthIndex
                 endDay = d.day
             }
-
-            // Default to first event type
             selectedEventTypeID = campaign.sortedEventTypes.first?.id
         }
     }
@@ -382,7 +427,7 @@ struct EventEditorView: View {
         target.eventDescription = description
         target.eventTypeID = selectedEventTypeID
 
-        // Keep legacy field in sync for backward compat
+        // Keep legacy field in sync
         if let typeID = selectedEventTypeID,
            let eventType = campaign.allEventTypes.first(where: { $0.id == typeID }) {
             target.categoryRaw = eventType.name.lowercased() == "session" ? "session" : "narrative"
@@ -398,5 +443,36 @@ struct EventEditorView: View {
         campaign.modifiedAt = Date()
 
         dismiss()
+    }
+}
+
+// MARK: - Event Type Capsule
+
+/// A tappable colored capsule for selecting event types in the editor.
+/// Shows the event type's icon and name with its custom color.
+struct EventTypeCapsule: View {
+    let eventType: EventType
+    let isSelected: Bool
+    let onTap: () -> Void
+
+    var body: some View {
+        Button(action: onTap) {
+            HStack(spacing: 6) {
+                Image(systemName: eventType.iconName)
+                    .font(.caption)
+                Text(eventType.name)
+                    .font(.caption.weight(.medium))
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .foregroundStyle(isSelected ? .white : Color(hex: eventType.colorHex))
+            .background(
+                isSelected
+                    ? Color(hex: eventType.colorHex)
+                    : Color(hex: eventType.colorHex).opacity(0.12)
+            )
+            .clipShape(Capsule())
+        }
+        .buttonStyle(.plain)
     }
 }

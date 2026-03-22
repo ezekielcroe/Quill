@@ -83,7 +83,8 @@ struct CalendarView: View {
     private func calendarContent(_ cal: CalendarSystem) -> some View {
         ScrollView {
             VStack(spacing: 16) {
-                // Campaign date banner
+                HintBanner.calendar
+                    .padding(.horizontal)
                 if let current = cal.currentDate {
                     HStack(spacing: 10) {
                         Image(systemName: "sun.max.fill").foregroundStyle(.orange)

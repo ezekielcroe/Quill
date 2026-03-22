@@ -94,3 +94,5 @@ final class PropertyDefinition {
         self.visibilityRaw = visibility.rawValue
     }
 }
+
+

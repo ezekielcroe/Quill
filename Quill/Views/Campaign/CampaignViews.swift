@@ -47,7 +47,7 @@ struct CampaignListView: View {
                 }
             }
             .sheet(isPresented: $showingNewCampaign) {
-                NewCampaignView()
+                CampaignWizardView()
             }
             .sheet(isPresented: $showingJoinSession) {
                 P2PBrowseView()

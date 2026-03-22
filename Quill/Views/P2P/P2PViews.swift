@@ -12,6 +12,8 @@ struct P2PHostView: View {
 
     var body: some View {
         VStack(spacing: 20) {
+            HintBanner.sharing
+            
             // Session status
             sessionStatusSection
 
