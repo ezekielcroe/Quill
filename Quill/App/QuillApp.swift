@@ -1,57 +1,130 @@
 import SwiftUI
 import SwiftData
 
+// MARK: - App Entry
+
+/// Owns the two app-scoped objects: the model container (CloudKit-backed,
+/// undo-enabled) and the single SessionCoordinator. Views receive both
+/// through the environment and never construct their own — the fix for
+/// sessions dying on navigation.
 @main
 struct QuillApp: App {
-    let modelContainer: ModelContainer
+    private let container: ModelContainer
+    @State private var sessionCoordinator = SessionCoordinator()
 
     init() {
         do {
-            let schema = Schema([
-                Campaign.self,
-                TraitGroup.self,
-                PropertyDefinition.self,
-                EntityType.self,
-                EntityInstance.self,
-                PropertyValue.self,
-                CalendarSystem.self,
-                Clock.self,
-                CalendarEvent.self,
-                ResolutionMechanic.self,
-                EventType.self,
-            ])
-
-            let configuration = ModelConfiguration(
-                "Quill",
-                schema: schema,
-                cloudKitDatabase: .automatic
-            )
-
-            modelContainer = try ModelContainer(
-                for: schema,
-                configurations: [configuration]
-            )
+            container = try QuillContainer.make()
         } catch {
-            fatalError("Failed to create ModelContainer: \(error)")
+            fatalError("Failed to create model container: \(error)")
         }
     }
 
     var body: some Scene {
         WindowGroup {
             RootView()
+                .environment(sessionCoordinator)
         }
-        .modelContainer(modelContainer)
+        .modelContainer(container)
+        #if os(macOS)
+        .commands {
+            CommandGroup(replacing: .undoRedo) {
+                UndoRedoCommands()
+            }
+        }
+        #endif
     }
 }
 
-struct RootView: View {
-    @State private var activeCampaign: Campaign?
+#if os(macOS)
+/// Edit-menu undo/redo wired to the main context's undo manager so action
+/// names ("Undo Advance Date") surface in the menu.
+struct UndoRedoCommands: View {
+    @Environment(\.modelContext) private var modelContext
 
     var body: some View {
-        if let campaign = activeCampaign {
-            ContentView(campaign: campaign, onClose: { activeCampaign = nil })
-        } else {
-            CampaignListView(onSelectCampaign: { activeCampaign = $0 })
+        Button("Undo") { modelContext.undoManager?.undo() }
+            .keyboardShortcut("z", modifiers: .command)
+            .disabled(modelContext.undoManager?.canUndo != true)
+        Button("Redo") { modelContext.undoManager?.redo() }
+            .keyboardShortcut("z", modifiers: [.command, .shift])
+            .disabled(modelContext.undoManager?.canRedo != true)
+    }
+}
+#endif
+
+// MARK: - Root View
+
+/// Branches on campaign selection and source. Local campaigns open the GM
+/// workspace; received campaigns open the player view — the branch the old
+/// RootView never took.
+struct RootView: View {
+    @Environment(\.modelContext) private var modelContext
+    @Environment(SessionCoordinator.self) private var session
+
+    @Query(sort: \Campaign.modifiedAt, order: .reverse)
+    private var campaigns: [Campaign]
+
+    @State private var selectedCampaignID: UUID?
+    @State private var showJoinSession = false
+
+    private var selectedCampaign: Campaign? {
+        campaigns.first { $0.id == selectedCampaignID }
+    }
+
+    var body: some View {
+        Group {
+            if let campaign = selectedCampaign {
+                if campaign.isReadOnly {
+                    PlayerCampaignView(campaign: campaign) {
+                        selectedCampaignID = nil
+                    }
+                } else {
+                    GMCampaignView(campaign: campaign) {
+                        selectedCampaignID = nil
+                    }
+                }
+            } else {
+                campaignPicker
+            }
         }
+    }
+
+    private var campaignPicker: some View {
+        CampaignListView(campaigns: campaigns) { campaign in
+            open(campaign)
+        }
+        .toolbar {
+            ToolbarItem {
+                Button("Join Session", systemImage: "dot.radiowaves.left.and.right") {
+                    showJoinSession = true
+                }
+            }
+        }
+        .sheet(isPresented: $showJoinSession) {
+            NavigationStack {
+                BrowseSessionsView { received in
+                    showJoinSession = false
+                    open(received)
+                }
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        // Closing the sheet does NOT stop the session; the
+                        // coordinator is app-scoped and pushes keep landing.
+                        Button("Done") { showJoinSession = false }
+                    }
+                }
+            }
+        }
+    }
+
+    private func open(_ campaign: Campaign) {
+        // Repair pass on every open: dedupe any CloudKit-merged seeds.
+        if !campaign.isReadOnly {
+            modelContext.performWithoutUndo {
+                SeedService.dedupeSeededRecords(in: campaign, context: modelContext)
+            }
+        }
+        selectedCampaignID = campaign.id
     }
 }

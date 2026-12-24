@@ -26,38 +26,6 @@ extension Color {
     }
 }
 
-// MARK: - Date Formatting Helpers
-
-extension CalendarDate {
-    func displayString(in calendarSystem: CalendarSystem?) -> String {
-        guard let cal = calendarSystem else {
-            return "Day \(day), Month \(monthIndex + 1), Year \(year)"
-        }
-        let months = cal.months.sorted { $0.sortOrder < $1.sortOrder }
-        let monthName = months[safe: monthIndex]?.name ?? "Month \(monthIndex + 1)"
-        return "Day \(day) of \(monthName), Year \(year) \(cal.epochName)"
-    }
-}
-
-// MARK: - SidebarDestination Identifiable
-
-extension SidebarDestination: Identifiable {
-    var id: String {
-        switch self {
-        case .entityType(let uuid): return "entityType-\(uuid.uuidString)"
-        case .schema: return "schema"
-        case .calendar: return "calendar"
-        case .clocks: return "clocks"
-        case .mechanics: return "mechanics"
-        case .search: return "search"
-        case .sharing: return "sharing"
-        case .export: return "export"
-        case .settings: return "settings"
-        case .help: return "help"
-        }
-    }
-}
-
 // MARK: - Adaptive Layout Helpers
 
 extension View {

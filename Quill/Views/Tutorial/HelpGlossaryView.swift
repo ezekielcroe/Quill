@@ -19,6 +19,25 @@ import SwiftUI
 ///   Label("Help", systemImage: "questionmark.circle")
 ///       .tag(SidebarDestination.help)
 
+struct SectionCard<Content: View>: View {
+    var title: String? = nil
+    var icon: String? = nil
+    var accentColor: Color? = nil
+    var headerAccessory: AnyView? = nil
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        GroupBox {
+            content()
+        } label: {
+            if let title {
+                Label(title, systemImage: icon ?? "square.text.square")
+                    .foregroundStyle(accentColor ?? .primary)
+            }
+        }
+    }
+}
+
 struct HelpGlossaryView: View {
     @State private var hintManager = HintManager()
 
