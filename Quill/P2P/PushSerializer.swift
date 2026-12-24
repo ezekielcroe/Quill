@@ -2,10 +2,9 @@ import Foundation
 
 // MARK: - Push Serializer
 
-/// Serializes a campaign for one recipient. Every record and every link is
-/// filtered by that player's audience memberships before anything is
-/// encoded, so a payload physically cannot contain hidden data — including
-/// image hashes, whose presence alone would reveal existence.
+/// Builds what one player may see. Everything is filtered before it is
+/// encoded, so hidden items leave no trace in the result: no names, no
+/// setup text, and no empty sections.
 @MainActor
 enum PushSerializer {
 
@@ -13,7 +12,7 @@ enum PushSerializer {
     static func serialize(campaign: Campaign, for playerID: UUID) throws -> Data {
         let p: UUID? = playerID
 
-        // MARK: Visible record sets (computed once, reused for link filtering)
+        // MARK: What this player can see
 
         let visibleThreads = campaign.allThreads.filter {
             !$0.isArchived && $0.audience.includes(player: p)
@@ -25,72 +24,79 @@ enum PushSerializer {
         }
         let visibleEventIDs = Set(visibleEvents.map(\.id))
 
-        // An entity ships when its type's default audience admits the
-        // player; per-instance trait overrides then filter its contents.
         let visibleEntities = campaign.allEntityInstances.filter { entity in
-            guard !entity.isArchived else { return false }
-            guard let type = entity.entityType, !type.isArchived else { return false }
-            return type.defaultAudience.includes(player: p)
+            guard !entity.isArchived, let type = entity.entityType, !type.isArchived else { return false }
+            return entity.audience.includes(player: p)
         }
         let visibleEntityIDs = Set(visibleEntities.map(\.id))
 
-        let visibleClocks = campaign.allClocks.filter { clock in
-            guard !clock.isArchived, clock.audience.includes(player: p) else { return false }
-            // A clock owned by a hidden thread still ships if its own
-            // audience admits the player — but with threadID stripped.
-            return true
+        // A clock can be shared while its thread stays hidden. It then ships
+        // without the thread's ID.
+        let visibleClocks = campaign.allClocks.filter {
+            !$0.isArchived && $0.audience.includes(player: p)
         }
 
-        // MARK: Schema (trait groups / properties the player may ever see)
+        let entityNames = Dictionary(visibleEntities.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+        func text(_ source: String) -> String {
+            RichTextLinks.plainText(source) { entityNames[$0] }
+        }
 
-        let traitGroupPayloads: [PayloadV2.TraitGroupPayload] = campaign.allTraitGroups
-            .filter { !$0.isArchived }
-            .compactMap { group in
-                let groupAudience = group.defaultAudience
-                let visibleProps = group.sortedProperties.filter {
-                    $0.effectiveAudience(groupDefault: groupAudience).includes(player: p)
-                }
-                guard !visibleProps.isEmpty else { return nil }
-                return PayloadV2.TraitGroupPayload(
-                    id: group.id.uuidString,
-                    name: group.name,
-                    groupDescription: group.groupDescription,
-                    sortOrder: group.sortOrder,
-                    properties: visibleProps.map(definitionPayload)
-                )
-            }
+        // MARK: Entities, then the setup they use
+
+        let entityPayloads = visibleEntities.map {
+            serializeEntity($0, player: playerID, visibleEntityIDs: visibleEntityIDs, text: text)
+        }
+        let shippedPropertyIDs = Set(entityPayloads.flatMap(\.values).map(\.propertyDefinitionID))
+        func shippedDefinitions(_ definitions: [PropertyDefinition]) -> [PayloadV2.PropertyDefinitionPayload] {
+            definitions.filter { shippedPropertyIDs.contains($0.id.uuidString) }.map(definitionPayload)
+        }
+
+        let traitGroupPayloads: [PayloadV2.TraitGroupPayload] = campaign.allTraitGroups.compactMap { group in
+            let properties = shippedDefinitions(group.sortedProperties)
+            guard !group.isArchived, !properties.isEmpty else { return nil }
+            return PayloadV2.TraitGroupPayload(id: group.id.uuidString, name: group.name,
+                                               sortOrder: group.sortOrder, properties: properties)
+        }
         let shippedGroupIDs = Set(traitGroupPayloads.map(\.id))
 
+        let usedTypeIDs = Set(entityPayloads.map(\.entityTypeID))
         let entityTypePayloads: [PayloadV2.EntityTypePayload] = campaign.allEntityTypes
-            .filter { !$0.isArchived && $0.defaultAudience.includes(player: p) }
+            .filter { usedTypeIDs.contains($0.id.uuidString) }
             .map { type in
                 PayloadV2.EntityTypePayload(
                     id: type.id.uuidString,
                     name: type.name,
-                    typeDescription: type.typeDescription,
                     iconName: type.iconName,
                     colorHex: type.colorHex,
                     sortOrder: type.sortOrder,
                     traitGroupIDs: type.orderedTraitGroups
                         .map(\.id.uuidString)
                         .filter { shippedGroupIDs.contains($0) },
-                    inlineProperties: type.sortedInlineProperties
-                        .filter { $0.audience.includes(player: p) }
-                        .map(definitionPayload)
+                    inlineProperties: shippedDefinitions(type.sortedInlineProperties)
                 )
             }
 
-        // MARK: Entities
+        let usedEventTypeIDs = Set(visibleEvents.compactMap { $0.eventType?.id })
 
-        let nameResolver: (UUID) -> String? = { id in
-            visibleEntityIDs.contains(id)
-                ? campaign.allEntityInstances.first { $0.id == id }?.name
-                : nil
-        }
+        // MARK: Handouts
 
-        let entityPayloads: [PayloadV2.EntityPayload] = visibleEntities.map { entity in
-            serializeEntity(entity, player: p, visibleEntityIDs: visibleEntityIDs, resolveName: nameResolver)
-        }
+        let handoutPayloads: [PayloadV2.HandoutPayload] = campaign.allHandouts
+            .filter { !$0.isArchived && $0.audience.includes(player: p) }
+            .map { handout in
+                func visible(_ id: UUID?, in ids: Set<UUID>) -> String? {
+                    id.flatMap { ids.contains($0) ? $0.uuidString : nil }
+                }
+                return PayloadV2.HandoutPayload(
+                    id: handout.id.uuidString,
+                    name: handout.name,
+                    text: text(handout.text),
+                    hasImage: handout.imageData != nil,
+                    modifiedAt: handout.modifiedAt,
+                    entityID: visible(handout.entity?.id, in: visibleEntityIDs),
+                    threadID: visible(handout.thread?.id, in: visibleThreadIDs),
+                    eventID: visible(handout.event?.id, in: visibleEventIDs)
+                )
+            }
 
         // MARK: Links (both endpoints must be visible)
 
@@ -151,7 +157,6 @@ enum PushSerializer {
         let push = PayloadV2.Push(
             campaignID: campaign.id.uuidString,
             campaignName: campaign.name,
-            campaignDescription: campaign.campaignDescription,
             pushDate: Date(),
             recipientPlayerID: playerID.uuidString,
             calendar: campaign.calendarSystem.map { cal in
@@ -162,11 +167,11 @@ enum PushSerializer {
                     months: cal.months,
                     weekDays: cal.weekDays,
                     cycles: cal.cycles,
-                    currentEpochDay: cal.currentEpochDay
+                    currentEpochDay: cal.isDateShared ? cal.currentEpochDay : nil
                 )
             },
             eventTypes: campaign.allEventTypes
-                .filter { !$0.isArchived }
+                .filter { usedEventTypeIDs.contains($0.id) }
                 .map { et in
                     PayloadV2.EventTypePayload(
                         id: et.id.uuidString, name: et.name, iconName: et.iconName,
@@ -180,7 +185,7 @@ enum PushSerializer {
                 PayloadV2.ThreadPayload(
                     id: thread.id.uuidString,
                     name: thread.name,
-                    description: RichTextLinks.plainText(thread.threadDescription, resolveName: nameResolver),
+                    description: text(thread.threadDescription),
                     status: thread.statusRaw,
                     sortOrder: thread.sortOrder,
                     modifiedAt: thread.modifiedAt,
@@ -191,7 +196,7 @@ enum PushSerializer {
                 PayloadV2.ClockPayload(
                     id: clock.id.uuidString,
                     name: clock.name,
-                    description: clock.clockDescription,
+                    description: text(clock.clockDescription),
                     totalSegments: clock.totalSegments,
                     sortOrder: clock.sortOrder,
                     threadID: clock.thread.flatMap {
@@ -204,7 +209,7 @@ enum PushSerializer {
                 PayloadV2.EventPayload(
                     id: event.id.uuidString,
                     name: event.name,
-                    description: RichTextLinks.plainText(event.eventDescription, resolveName: nameResolver),
+                    description: text(event.eventDescription),
                     eventTypeID: event.eventType?.id.uuidString,
                     startEpochDay: event.startEpochDay,
                     endEpochDay: event.endEpochDay,
@@ -218,10 +223,11 @@ enum PushSerializer {
                 .map { mech in
                     PayloadV2.MechanicPayload(
                         id: mech.id.uuidString, name: mech.name,
-                        procedureDescription: mech.procedureDescription,
-                        notes: mech.notes, sortOrder: mech.sortOrder
+                        procedureDescription: text(mech.procedureDescription),
+                        notes: text(mech.notes), sortOrder: mech.sortOrder
                     )
                 },
+            handouts: handoutPayloads,
             eventEntityLinks: eventEntityLinks,
             eventThreadLinks: eventThreadLinks,
             threadEntityLinks: threadEntityLinks,
@@ -237,11 +243,9 @@ enum PushSerializer {
         PayloadV2.PropertyDefinitionPayload(
             id: def.id.uuidString,
             name: def.name,
-            propertyDescription: def.propertyDescription,
             type: def.propertyTypeRaw,
             sortOrder: def.sortOrder,
             isDecimal: def.isDecimal,
-            enumOptions: def.enumOptions,
             trackSegments: def.trackSegments,
             isTag: def.isTag
         )
@@ -249,41 +253,24 @@ enum PushSerializer {
 
     private static func serializeEntity(
         _ entity: EntityInstance,
-        player: UUID?,
+        player: UUID,
         visibleEntityIDs: Set<UUID>,
-        resolveName: (UUID) -> String?
+        text: (String) -> String
     ) -> PayloadV2.EntityPayload {
-        var valuePayloads: [PayloadV2.PropertyValuePayload] = []
-
-        if let entityType = entity.entityType {
-            // Trait group properties, filtered by per-instance override
-            // then per-property effective audience.
-            for group in entityType.orderedTraitGroups {
-                let instanceAudience = entity.effectiveAudience(for: group)
-                guard instanceAudience.includes(player: player) else { continue }
-                for def in group.sortedProperties {
-                    let effective = def.effectiveAudience(groupDefault: instanceAudience)
-                    guard effective.includes(player: player) else { continue }
-                    valuePayloads.append(valuePayload(for: def, on: entity,
-                                                      visibleEntityIDs: visibleEntityIDs))
-                }
-            }
-            // Inline properties.
-            for def in entityType.sortedInlineProperties
-            where def.audience.includes(player: player) {
-                valuePayloads.append(valuePayload(for: def, on: entity,
-                                                  visibleEntityIDs: visibleEntityIDs))
-            }
-        }
+        let sections = (entity.entityType?.orderedTraitGroups ?? [])
+            .filter { entity.sectionAudience(for: $0).includes(player: player) }
+        let definitions = sections.flatMap(\.sortedProperties) + (entity.entityType?.sortedInlineProperties ?? [])
 
         return PayloadV2.EntityPayload(
             id: entity.id.uuidString,
             name: entity.name,
-            description: RichTextLinks.plainText(entity.instanceDescription, resolveName: resolveName),
+            description: text(entity.instanceDescription),
             entityTypeID: entity.entityType?.id.uuidString ?? "",
             isRetired: entity.isRetired,
             modifiedAt: entity.modifiedAt,
-            values: valuePayloads,
+            values: definitions
+                .filter { $0.audience.includes(player: player) }
+                .map { valuePayload(for: $0, on: entity, visibleEntityIDs: visibleEntityIDs, text: text) },
             imageHashes: orderedVisibleHashes(entity.imageAttachments)
         )
     }
@@ -291,7 +278,8 @@ enum PushSerializer {
     private static func valuePayload(
         for def: PropertyDefinition,
         on entity: EntityInstance,
-        visibleEntityIDs: Set<UUID>
+        visibleEntityIDs: Set<UUID>,
+        text: (String) -> String
     ) -> PayloadV2.PropertyValuePayload {
         // Computed: evaluate GM-side; formulas can cite gm-only inputs.
         if def.propertyType == .computed {
@@ -333,7 +321,7 @@ enum PushSerializer {
         return PayloadV2.PropertyValuePayload(
             propertyDefinitionID: def.id.uuidString,
             numberValue: value?.numberValue,
-            textValue: value?.textValue,
+            textValue: value?.textValue.map(text),
             boolValue: value?.boolValue,
             dieType: value?.dieTypeRaw,
             dieQuantity: value?.dieQuantity,

@@ -28,17 +28,17 @@ struct PushRoundTripTests {
     }
 
     /// GM campaign exercising every filter dimension:
-    /// - entity type "Note" is gmOnly (whole entities hidden)
-    /// - trait group "Secrets" defaults gmOnly, revealed to Alice on hero
+    /// - entity "Betrayal plan" is not shared
+    /// - section "Secrets" is usually GM only, shared with Alice on hero
     /// - property "GM Notes" is gmOnly inside a party group
     /// - property "Destiny" is players([alice]) only
     /// - thread "Conspiracy" is gmOnly, owning a party-visible clock
     private func makeFixture() throws -> Fixture {
-        let container = try QuillContainer.makeInMemory()
-        let context = container.mainContext
+        let context = try TestStore.context()
 
         let campaign = Campaign(name: "Ironvale")
         campaign.calendarSystem = CalendarSystem.gregorian(startingYear: 1200)
+        campaign.calendarSystem?.isDateShared = true
         context.insert(campaign)
         SeedService.seedDefaultEventTypes(into: campaign, context: context)
 
@@ -68,7 +68,6 @@ struct PushRoundTripTests {
         characterType.attach(secrets)
 
         let noteType = EntityType(name: "Note")
-        noteType.defaultAudience = .gmOnly
         noteType.campaign = campaign; context.insert(noteType)
 
         // Entities
@@ -76,6 +75,8 @@ struct PushRoundTripTests {
         let villain = EntityInstance(name: "Vex", entityType: characterType, campaign: campaign)
         let secretNote = EntityInstance(name: "Betrayal plan", entityType: noteType, campaign: campaign)
         for e in [hero, villain, secretNote] { context.insert(e) }
+        hero.audience = .party
+        villain.audience = .party
 
         hero.getOrCreateValue(for: strength).numberValue = 14
         hero.getOrCreateValue(for: gmNotes).textValue = "secretly a prince"
@@ -217,8 +218,7 @@ struct PushRoundTripTests {
         let f = try makeFixture()
         let push = try decodePush(for: f.alice, fixture: f)
 
-        let playerContainer = try QuillContainer.makeInMemory()
-        let playerContext = playerContainer.mainContext
+        let playerContext = try TestStore.context()
         let result = try PushReceiver.apply(push, hostName: "GM-Mac", context: playerContext)
 
         let received = result.campaign
@@ -256,8 +256,7 @@ struct PushRoundTripTests {
 
     @Test func secondPushPrunesAndUpdates() throws {
         let f = try makeFixture()
-        let playerContainer = try QuillContainer.makeInMemory()
-        let playerContext = playerContainer.mainContext
+        let playerContext = try TestStore.context()
 
         // First push.
         try PushReceiver.apply(try decodePush(for: f.bob, fixture: f),

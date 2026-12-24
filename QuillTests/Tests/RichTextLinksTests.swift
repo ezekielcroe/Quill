@@ -55,8 +55,7 @@ struct RichTextLinksTests {
     // MARK: Mention sync
 
     private func makeFixture() throws -> (ModelContext, Campaign, CalendarEvent, EntityInstance, EntityInstance) {
-        let container = try QuillContainer.makeInMemory()
-        let context = container.mainContext
+        let context = try TestStore.context()
         let campaign = Campaign(name: "Test")
         context.insert(campaign)
         let type = EntityType(name: "NPC")

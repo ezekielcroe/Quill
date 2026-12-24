@@ -21,12 +21,12 @@ struct SchemaView: View {
                         HStack {
                             Text(group.name)
                             Spacer()
-                            AudienceBadge(audience: group.defaultAudience)
+                            AudienceBadge(audience: group.audience)
                             Text("\(group.sortedProperties.count)")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.row)
                     .archiveDeleteMenu(
                         recordName: group.name,
                         cascadeNote: "Deletes the group, its property definitions, and every value stored under them on every entity.",
@@ -51,7 +51,7 @@ struct SchemaView: View {
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.row)
                     .archiveDeleteMenu(
                         recordName: type.name,
                         cascadeNote: "Deletes the type AND all \(type.allInstances.count) entities of this type, with their values, links, and images.",
@@ -155,9 +155,9 @@ struct TraitGroupEditorView: View {
                 TextField("Name", text: $group.name)
                 TextField("Description", text: $group.groupDescription, axis: .vertical)
             }
-            Section("Default Visibility") {
-                AudiencePicker(audience: defaultAudienceBinding, players: campaign.allPlayers)
-                Text("Per-entity overrides and per-property audiences can only narrow this, never widen it in a payload.")
+            Section("Visibility") {
+                AudiencePicker(audience: audienceBinding, players: campaign.allPlayers)
+                Text("Used on every shared entity that doesn't have its own setting for this section.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section("Properties") {
@@ -211,11 +211,9 @@ struct TraitGroupEditorView: View {
         }
     }
 
-    private var defaultAudienceBinding: Binding<Audience> {
-        Binding(get: { group.defaultAudience },
-                set: { new in
-                    modelContext.performUndoable("Change Visibility") { group.defaultAudience = new }
-                })
+    private var audienceBinding: Binding<Audience> {
+        Binding(get: { group.audience },
+                set: { ShareService.setUsualAudience($0, forSection: group, in: campaign, context: modelContext) })
     }
 }
 
@@ -243,6 +241,10 @@ struct PropertyDefinitionEditorView: View {
             }
             Section("Visibility") {
                 AudiencePicker(audience: audienceBinding, players: campaign.allPlayers)
+                if definition.traitGroup != nil {
+                    Text("Party means everyone who can see the section.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
             }
             typeConfiguration
         }
@@ -360,11 +362,6 @@ struct EntityTypeEditorView: View {
                 TextField("Name", text: $entityType.name)
                 TextField("Description", text: $entityType.typeDescription, axis: .vertical)
                 TextField("SF Symbol", text: $entityType.iconName)
-                Section("Default Visibility") {
-                    AudiencePicker(audience: defaultAudienceBinding, players: campaign.allPlayers)
-                    Text("GM-only types hide every instance from all payloads.")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
             }
             Section("Trait Groups (ordered)") {
                 ForEach(entityType.orderedTraitGroups, id: \.id) { group in
@@ -403,7 +400,11 @@ struct EntityTypeEditorView: View {
                     NavigationLink {
                         PropertyDefinitionEditorView(definition: def, campaign: campaign)
                     } label: {
-                        Label(def.name, systemImage: def.propertyType.iconName)
+                        HStack {
+                            Label(def.name, systemImage: def.propertyType.iconName)
+                            Spacer()
+                            AudienceBadge(audience: def.audience)
+                        }
                     }
                 }
                 Button("New Inline Property", systemImage: "plus") { showNewInline = true }
@@ -415,19 +416,13 @@ struct EntityTypeEditorView: View {
             NewPropertySheet(campaign: campaign) { name, type in
                 modelContext.performUndoable("Create Property") {
                     let def = PropertyDefinition(name: name, type: type,
-                                                 sortOrder: entityType.sortedInlineProperties.count)
+                                                 sortOrder: entityType.sortedInlineProperties.count,
+                                                 audience: .gmOnly)
                     def.entityType = entityType
                     modelContext.insert(def)
                 }
             }
         }
-    }
-
-    private var defaultAudienceBinding: Binding<Audience> {
-        Binding(get: { entityType.defaultAudience },
-                set: { new in
-                    modelContext.performUndoable("Change Visibility") { entityType.defaultAudience = new }
-                })
     }
 
     private var attachable: [TraitGroup] {
@@ -563,12 +558,7 @@ struct MechanicCard: View {
             HStack {
                 TextField("Name", text: $mechanic.name).font(.headline)
                 Spacer()
-                Menu {
-                    Button("GM Only") { setAudience(.gmOnly) }
-                    Button("Party") { setAudience(.party) }
-                } label: {
-                    AudienceBadge(audience: mechanic.audience)
-                }
+                ShareMenu(item: mechanic, campaign: campaign)
             }
             TextField("Procedure", text: $mechanic.procedureDescription, axis: .vertical)
             TextField("Notes", text: $mechanic.notes, axis: .vertical)
@@ -586,9 +576,5 @@ struct MechanicCard: View {
                 modelContext.performUndoable("Delete Mechanic") { modelContext.delete(mechanic) }
             }
         )
-    }
-
-    private func setAudience(_ audience: Audience) {
-        modelContext.performUndoable("Change Visibility") { mechanic.audience = audience }
     }
 }

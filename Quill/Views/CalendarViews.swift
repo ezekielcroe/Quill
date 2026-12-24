@@ -198,7 +198,7 @@ struct CalendarView: View {
                             AudienceBadge(audience: event.audience)
                         }
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.row)
                 }
             }
         }
@@ -217,7 +217,7 @@ struct CalendarView: View {
                     } label: {
                         HStack { Text(event.name); Spacer() }
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.row)
                 }
             }
         }
@@ -318,12 +318,12 @@ struct EventDetailView: View {
                     Text("None").tag(Optional<UUID>.none)
                     ForEach(eventTypes, id: \.id) { Text($0.name).tag(Optional($0.id)) }
                 }
-                audienceRow
+                LabeledContent("Visibility") { ShareMenu(item: event, campaign: campaign) }
             }
 
             dateSection
 
-            Section("Notes") {
+            Section("Description") {
                 TextEditor(text: descriptionBinding).frame(minHeight: 80)
                 if !event.eventDescription.isEmpty {
                     RichTextDisplay(source: event.eventDescription, campaign: campaign)
@@ -333,6 +333,7 @@ struct EventDetailView: View {
                     .font(.caption2).foregroundStyle(.secondary)
             }
 
+            HandoutsSection(handouts: event.handouts, owner: .event(event), campaign: campaign)
             entitiesSection
             threadsSection
             clockTicksSection
@@ -370,33 +371,6 @@ struct EventDetailView: View {
     private var descriptionBinding: Binding<String> {
         Binding(get: { event.eventDescription },
                 set: { event.eventDescription = $0; event.touch() })
-    }
-
-    private var audienceRow: some View {
-        HStack {
-            Text("Visibility")
-            Spacer()
-            Menu {
-                Button("GM Only") { setAudience(.gmOnly) }
-                Button("Party") { setAudience(.party) }
-                ForEach(campaign.allPlayers.filter { !$0.isArchived }, id: \.id) { player in
-                    Button(player.name) {
-                        var ids = event.audience.kind == .players ? event.audience.playerIDs : []
-                        if ids.contains(player.id) { ids.remove(player.id) } else { ids.insert(player.id) }
-                        setAudience(.only(ids))
-                    }
-                }
-            } label: {
-                AudienceBadge(audience: event.audience)
-            }
-        }
-    }
-
-    private func setAudience(_ audience: Audience) {
-        modelContext.performUndoable("Change Visibility") {
-            event.audience = audience
-            event.touch()
-        }
     }
 
     // MARK: Date

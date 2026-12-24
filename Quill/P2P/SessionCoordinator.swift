@@ -130,15 +130,6 @@ final class SessionCoordinator: NSObject {
         }
     }
 
-    /// Reveal a trait group on an entity to the party and push.
-    func revealTraitGroup(_ traitGroup: TraitGroup, on entity: EntityInstance, to audience: Audience = .party) {
-        var overrides = entity.audienceOverrides
-        overrides[traitGroup.id] = audience
-        entity.audienceOverrides = overrides
-        entity.touch()
-        pushToAllPlayers()
-    }
-
     // MARK: - Player API
 
     func startBrowsing(modelContext: ModelContext) {

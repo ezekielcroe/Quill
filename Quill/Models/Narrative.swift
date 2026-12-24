@@ -35,6 +35,9 @@ final class StoryThread {
     @Relationship(deleteRule: .cascade, inverse: \ImageAttachment.thread)
     var imageAttachments: [ImageAttachment]?
 
+    @Relationship(deleteRule: .nullify, inverse: \Handout.thread)
+    var handouts: [Handout]?
+
     // MARK: Computed
 
     var status: ThreadStatus {
@@ -156,7 +159,7 @@ final class ProgressClock {
     func reset() { ticks?.removeAll() }
 
     init(name: String, segments: Int = 4, description: String = "",
-         thread: StoryThread? = nil, audience: Audience = .party) {
+         thread: StoryThread? = nil, audience: Audience = .gmOnly) {
         self.id = UUID()
         self.name = name
         self.totalSegments = max(segments, 1)
@@ -233,6 +236,9 @@ final class CalendarEvent {
 
     @Relationship(deleteRule: .cascade, inverse: \ImageAttachment.event)
     var imageAttachments: [ImageAttachment]?
+
+    @Relationship(deleteRule: .nullify, inverse: \Handout.event)
+    var handouts: [Handout]?
 
     // MARK: Computed
 

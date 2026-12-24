@@ -72,7 +72,7 @@ struct ThreadListView: View {
                 }
             }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.row)
         .archiveDeleteMenu(
             recordName: thread.name,
             cascadeNote: "Deletes the thread and its clocks. Cast members and events are kept; only the connections are removed.",
@@ -100,17 +100,11 @@ struct NewThreadSheet: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
-    @State private var audience = Audience.gmOnly
 
     var body: some View {
         NavigationStack {
             Form {
                 TextField("Name", text: $name)
-                Section("Visibility") {
-                    AudiencePicker(audience: $audience, players: campaign.allPlayers)
-                    Text("Threads default to GM Only — prep stays hidden until revealed.")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
             }
             .formStyle(.grouped)
             .navigationTitle("New Thread")
@@ -131,7 +125,7 @@ struct NewThreadSheet: View {
 
     private func create() {
         let thread = modelContext.performUndoable("Create Thread") {
-            let thread = StoryThread(name: name.trimmingCharacters(in: .whitespaces), audience: audience)
+            let thread = StoryThread(name: name.trimmingCharacters(in: .whitespaces))
             thread.campaign = campaign
             modelContext.insert(thread)
             return thread
@@ -161,7 +155,7 @@ struct ThreadDetailView: View {
                 Picker("Status", selection: statusBinding) {
                     ForEach(ThreadStatus.allCases) { Text($0.displayName).tag($0) }
                 }
-                audienceRow
+                LabeledContent("Visibility") { ShareMenu(item: thread, campaign: campaign) }
             }
 
             Section("Description") {
@@ -174,23 +168,18 @@ struct ThreadDetailView: View {
 
             Section {
                 ForEach(thread.cast, id: \.id) { member in
-                    Button {
-                        router.navigate(to: .entity(id: member.id))
-                    } label: {
-                        HStack {
-                            Text(member.name)
-                            Spacer()
-                            Button("Remove", systemImage: "minus.circle") {
-                                modelContext.performUndoable("Remove Cast Member") {
-                                    thread.removeCastMember(member)
-                                    thread.touch()
-                                }
+                    HStack {
+                        Button(member.name) { router.navigate(to: .entity(id: member.id)) }
+                            .buttonStyle(.row)
+                        Button("Remove", systemImage: "minus.circle") {
+                            modelContext.performUndoable("Remove Cast Member") {
+                                thread.removeCastMember(member)
+                                thread.touch()
                             }
-                            .labelStyle(.iconOnly)
-                            .buttonStyle(.borderless)
                         }
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.borderless)
                     }
-                    .buttonStyle(.plain)
                 }
                 Button("Add Cast Member", systemImage: "plus") { showCastPicker = true }
             } header: {
@@ -208,6 +197,7 @@ struct ThreadDetailView: View {
                 Text("Clocks belong to this thread; resolving or deleting the thread removes them.")
             }
 
+            HandoutsSection(handouts: thread.handouts, owner: .thread(thread), campaign: campaign)
             eventsSection
         }
         .formStyle(.grouped)
@@ -243,33 +233,6 @@ struct ThreadDetailView: View {
         )
     }
 
-    private var audienceRow: some View {
-        HStack {
-            Text("Visibility")
-            Spacer()
-            Menu {
-                Button("GM Only") { setAudience(.gmOnly) }
-                Button("Party") { setAudience(.party) }
-                ForEach(campaign.allPlayers.filter { !$0.isArchived }, id: \.id) { player in
-                    Button(player.name) {
-                        var ids = thread.audience.kind == .players ? thread.audience.playerIDs : []
-                        if ids.contains(player.id) { ids.remove(player.id) } else { ids.insert(player.id) }
-                        setAudience(.only(ids))
-                    }
-                }
-            } label: {
-                AudienceBadge(audience: thread.audience)
-            }
-        }
-    }
-
-    private func setAudience(_ audience: Audience) {
-        modelContext.performUndoable("Change Visibility") {
-            thread.audience = audience
-            thread.touch()
-        }
-    }
-
     @ViewBuilder
     private var eventsSection: some View {
         let events = thread.linkedEvents.filter { !$0.isArchived }
@@ -289,7 +252,7 @@ struct ThreadDetailView: View {
                             }
                         }
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.row)
                 }
             }
         }
@@ -412,7 +375,7 @@ struct ClockRow: View {
                 HStack(spacing: 6) {
                     Text("\(clock.filledCount)/\(clock.totalSegments)")
                         .font(.caption).foregroundStyle(.secondary)
-                    AudienceBadge(audience: clock.audience)
+                    ShareMenu(item: clock, campaign: campaign)
                     if showThread, let thread = clock.thread {
                         Button(thread.name) { router.navigate(to: .thread(id: thread.id)) }
                             .font(.caption)
@@ -476,16 +439,12 @@ struct NewClockSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
     @State private var segments = 4
-    @State private var audience = Audience.party
 
     var body: some View {
         NavigationStack {
             Form {
                 TextField("Name", text: $name)
                 Stepper("Segments: \(segments)", value: $segments, in: 2...12)
-                Section("Visibility") {
-                    AudiencePicker(audience: $audience, players: campaign.allPlayers)
-                }
                 if let thread {
                     Text("Owned by thread “\(thread.name)”.")
                         .font(.caption).foregroundStyle(.secondary)
@@ -511,7 +470,7 @@ struct NewClockSheet: View {
     private func create() {
         modelContext.performUndoable("Create Clock") {
             let clock = ProgressClock(name: name.trimmingCharacters(in: .whitespaces),
-                                      segments: segments, thread: thread, audience: audience)
+                                      segments: segments, thread: thread)
             clock.campaign = campaign
             modelContext.insert(clock)
         }

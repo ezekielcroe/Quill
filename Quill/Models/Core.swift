@@ -3,9 +3,7 @@ import CryptoKit
 
 // MARK: - Audience
 
-/// Who can see a record when the campaign is pushed to the table.
-/// Replaces the old three-state Visibility enum. Used uniformly by traits,
-/// properties, threads, events, clocks, images, and attachments.
+/// Who can see something. Everything starts as GM only.
 enum AudienceKind: String, Codable {
     case gmOnly
     case party
@@ -13,7 +11,7 @@ enum AudienceKind: String, Codable {
 }
 
 struct Audience: Codable, Hashable, Sendable {
-    var kind: AudienceKind = .party
+    var kind: AudienceKind = .gmOnly
     /// Player roster IDs. Only meaningful when kind == .players.
     var playerIDs: Set<UUID> = []
 
@@ -48,14 +46,37 @@ struct Audience: Codable, Hashable, Sendable {
         }
     }
 
-    // MARK: Data round-trip for SwiftData storage
+    /// The players who can see this, out of a roster.
+    func recipients(in roster: Set<UUID>) -> Set<UUID> {
+        roster.filter { includes(player: $0) }
+    }
 
-    static func from(_ data: Data?) -> Audience {
-        guard let data,
-              let audience = try? JSONDecoder().decode(Audience.self, from: data) else {
-            return .party
+    /// Only the players both audiences include.
+    func intersection(_ other: Audience) -> Audience {
+        switch (kind, other.kind) {
+        case (.gmOnly, _), (_, .gmOnly): .gmOnly
+        case (.party, _): other
+        case (_, .party): self
+        case (.players, .players): .only(playerIDs.intersection(other.playerIDs))
         }
-        return audience
+    }
+
+    /// Who can see this now but couldn't before, or nil if nobody.
+    func gained(since previous: Audience, roster: Set<UUID>) -> Audience? {
+        if kind == .party {
+            if previous.kind == .party { return nil }
+            if previous.kind == .gmOnly { return .party }
+        }
+        let added = recipients(in: roster).subtracting(previous.recipients(in: roster))
+        return added.isEmpty ? nil : .only(added)
+    }
+
+    // MARK: Storage
+
+    /// A missing or unreadable setting means GM only, so a fault can hide
+    /// something but never reveal it.
+    static func from(_ data: Data?) -> Audience {
+        data.flatMap { try? JSONDecoder().decode(Audience.self, from: $0) } ?? .gmOnly
     }
 
     func toData() -> Data? {

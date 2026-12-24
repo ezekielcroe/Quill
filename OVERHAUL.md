@@ -104,10 +104,10 @@ Removing the native player mode also removes four faults from the review: the sh
 
 ## Order of work
 
-1. **Safe base.** Commit the July rewrite and repair the test setup. *Done when the suite runs without crashing.*
-2. **Share model (A).** *Done when tests show that nothing reaches a player unless it was shared with them.*
+1. **Safe base (done).** Commit the July rewrite and repair the test setup. *Done when the suite runs without crashing.*
+2. **Share model (A) (done).** *Done when tests show that nothing reaches a player unless it was shared with them.*
 3. **Links, server and player page (B, C, D),** using the VectorLab skills for the page. *Done when an iPhone and an Android phone join by QR code, receive different secrets, catch up after being locked, and save notes that open with Wi-Fi off. Run it once hosted from a Mac and once from an iPad.*
-4. **Remove the old sync, player mode and iPhone version,** then run `/deslopify`. *Done when the app builds with no unused files.*
+4. **Remove the old sync, player mode and iPhone version,** then run `/deslopify`. Handouts replace the older image models, so those go too. *Done when the app builds with no unused files.*
 5. **Table screen and trackers (E, F),** applying VectorLab's guidance in SwiftUI. *Done when a GM can run a mock session without opening prep.*
 6. **Templates (G),** starting with D&D and Call of Cthulhu. *Done when a new campaign is ready to use from its first screen.*
 7. **Prep space (H).** *Done when every archived item can be restored and every field can be filled in on an iPad.*
@@ -128,6 +128,13 @@ Still to test, all in step 3:
 - Hosting from an iPad, and whether Quill keeps serving in Split View beside a rulebook.
 - Saving from the page in Chrome on Android, which has [tightened its rules on insecure downloads](https://blog.chromium.org/2020/02/protecting-users-from-insecure.html).
 
+The share model, checked by 60 automated tests and by hand on an iPad simulator:
+
+- New items of every kind stay with the GM, and so does anything whose visibility setting is damaged.
+- Imported pictures are shrunk to 2048 pixels and lose their location data.
+
+Handouts have no player screen until step 3. Syncing the new fields through iCloud, and running the new version on a Mac, are untested.
+
 ## Limits of a page served by the GM
 
 - Players must be on the same network. Guest Wi-Fi that keeps devices apart will block it, in which case a phone hotspot is the fallback.
@@ -137,7 +144,7 @@ Still to test, all in step 3:
 
 ## Assumptions
 
-- Campaigns already in the app are kept and migrated.
+- The app has never been used, so there is no data to keep. Models can change freely until the first release, which needs a migration plan.
 - D&D is the first template, since Quill was conceived for it. Call of Cthulhu is the contrasting second one, because it leans on handouts more than trackers.
 
 ## Sources for the game details

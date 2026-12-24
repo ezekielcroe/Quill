@@ -16,8 +16,8 @@ import Foundation
 /// - Fields are never reused or repurposed — only added.
 enum PayloadV2 {
 
-    static let CURRENT_VERSION = 2
-    static let MIN_READER_VERSION = 2
+    static let CURRENT_VERSION = 3
+    static let MIN_READER_VERSION = 3
 
     // MARK: Envelope
 
@@ -26,7 +26,6 @@ enum PayloadV2 {
         var minReaderVersion: Int = MIN_READER_VERSION
         let campaignID: String
         let campaignName: String
-        let campaignDescription: String
         let pushDate: Date
         /// The roster slot this payload was filtered for.
         let recipientPlayerID: String?
@@ -40,6 +39,7 @@ enum PayloadV2 {
         let clocks: [ClockPayload]
         let events: [EventPayload]
         let mechanics: [MechanicPayload]
+        let handouts: [HandoutPayload]
 
         /// Cross-library links, filtered: a link ships only when both
         /// endpoints are visible to the recipient.
@@ -79,7 +79,6 @@ enum PayloadV2 {
     struct TraitGroupPayload: Codable {
         let id: String
         let name: String
-        let groupDescription: String
         let sortOrder: Int
         /// Only properties visible to the recipient.
         let properties: [PropertyDefinitionPayload]
@@ -88,12 +87,10 @@ enum PayloadV2 {
     struct PropertyDefinitionPayload: Codable {
         let id: String
         let name: String
-        let propertyDescription: String
         let type: String
         let sortOrder: Int
         // Display configuration the player view needs.
         let isDecimal: Bool
-        let enumOptions: [String]?
         let trackSegments: Int?
         let isTag: Bool
     }
@@ -101,7 +98,6 @@ enum PayloadV2 {
     struct EntityTypePayload: Codable {
         let id: String
         let name: String
-        let typeDescription: String
         let iconName: String
         let colorHex: String
         let sortOrder: Int
@@ -195,6 +191,18 @@ enum PayloadV2 {
         let sortOrder: Int
     }
 
+    struct HandoutPayload: Codable {
+        let id: String
+        let name: String
+        let text: String
+        let hasImage: Bool
+        let modifiedAt: Date
+        /// What it is attached to, when the recipient can see that too.
+        let entityID: String?
+        let threadID: String?
+        let eventID: String?
+    }
+
     // MARK: Links
 
     struct EventEntityLinkPayload: Codable {
@@ -229,7 +237,8 @@ enum PayloadV2 {
 
     static func encode(_ push: Push) throws -> Data {
         let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
+        // ISO 8601 drops fractions of a second, which hid quick successive edits.
+        encoder.dateEncodingStrategy = .millisecondsSince1970
         encoder.outputFormatting = [.sortedKeys]
         return try encoder.encode(push)
     }
@@ -256,7 +265,7 @@ enum PayloadV2 {
             var minReaderVersion: Int?
         }
         let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
+        decoder.dateDecodingStrategy = .millisecondsSince1970
 
         let probe = try? decoder.decode(VersionProbe.self, from: data)
         if let minReader = probe?.minReaderVersion, minReader > CURRENT_VERSION {

@@ -22,7 +22,9 @@ final class TraitGroup {
     @Relationship(deleteRule: .cascade, inverse: \EntityTypeTraitLink.traitGroup)
     var entityTypeLinks: [EntityTypeTraitLink]?
 
-    var defaultAudience: Audience {
+    /// Who can see this section on an entity that doesn't have its own
+    /// setting for it. The entity itself must be shared too.
+    var audience: Audience {
         get { Audience.from(audienceData) }
         set { audienceData = newValue.toData() }
     }
@@ -32,7 +34,7 @@ final class TraitGroup {
         allProperties.filter { !$0.isArchived }.sorted { $0.sortOrder < $1.sortOrder }
     }
 
-    init(name: String, description: String = "", audience: Audience = .party, sortOrder: Int = 0) {
+    init(name: String, description: String = "", audience: Audience = .gmOnly, sortOrder: Int = 0) {
         self.id = UUID()
         self.name = name
         self.groupDescription = description
@@ -129,6 +131,8 @@ final class PropertyDefinition {
         set { propertyTypeRaw = newValue.rawValue }
     }
 
+    /// Narrows who can see this property. `.party` adds no limit beyond the
+    /// section and entity it appears on.
     var audience: Audience {
         get { Audience.from(audienceData) }
         set { audienceData = newValue.toData() }
@@ -137,21 +141,6 @@ final class PropertyDefinition {
     var defaultDieType: DieType? {
         get { defaultDieTypeRaw.flatMap { DieType(rawValue: $0) } }
         set { defaultDieTypeRaw = newValue?.rawValue }
-    }
-
-    /// Effective audience: the stricter of the property's own audience and
-    /// its trait group's default. A gm-only property inside a party-visible
-    /// group stays gm-only — closes the old serializer leak.
-    func effectiveAudience(groupDefault: Audience?) -> Audience {
-        let own = audience
-        guard let groupDefault else { return own }
-        if own.kind == .gmOnly || groupDefault.kind == .gmOnly { return .gmOnly }
-        if own.kind == .players && groupDefault.kind == .players {
-            return .only(own.playerIDs.intersection(groupDefault.playerIDs))
-        }
-        if own.kind == .players { return own }
-        if groupDefault.kind == .players { return groupDefault }
-        return .party
     }
 
     init(name: String, type: PropertyType, description: String = "",

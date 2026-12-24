@@ -60,13 +60,16 @@ enum RichTextLinks {
         })
     }
 
-    /// Plain-text rendering (search indexing, previews, P2P fallback).
-    /// Aliases win; otherwise resolve the name; otherwise a neutral marker.
+    /// Text for players. A link shows its alias or the entity's name. When
+    /// `resolveName` returns nil the player can't see that entity, so the
+    /// alias is dropped too, since it may give the entity away.
     static func plainText(_ source: String, resolveName: (UUID) -> String?) -> String {
         parse(source).map { segment in
             switch segment {
             case .text(let s): return s
-            case .entityLink(let id, let alias): return alias ?? resolveName(id) ?? "(unknown)"
+            case .entityLink(let id, let alias):
+                guard let name = resolveName(id) else { return "(unknown)" }
+                return alias ?? name
             }
         }.joined()
     }

@@ -73,9 +73,10 @@ struct EntityListView: View {
                     Image(systemName: "archivebox").font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
+                AudienceBadge(audience: entity.audience)
             }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.row)
         .archiveDeleteMenu(
             recordName: entity.name,
             cascadeNote: "Deletes the entity and its property values. Links from events and threads are removed; references from other sheets clear to —.",
@@ -174,6 +175,9 @@ struct EntityDetailView: View {
                         }
                     }
                 ))
+                LabeledContent("Visibility") { ShareMenu(item: entity, campaign: campaign) }
+            } footer: {
+                Text("When you share this, players see the name, the description, and any section marked for them.")
             }
 
             Section("Description") {
@@ -184,6 +188,16 @@ struct EntityDetailView: View {
                         .font(.callout)
                 }
             }
+
+            Section {
+                TextEditor(text: gmNotesBinding).frame(minHeight: 60)
+            } header: {
+                Text("GM Notes")
+            } footer: {
+                Text("Never sent to players.")
+            }
+
+            HandoutsSection(handouts: entity.handouts, owner: .entity(entity), campaign: campaign)
 
             ForEach(entity.entityType?.orderedTraitGroups ?? [], id: \.id) { group in
                 traitGroupSection(group)
@@ -216,7 +230,17 @@ struct EntityDetailView: View {
         )
     }
 
-    // MARK: Trait group section with per-instance audience override
+    private var gmNotesBinding: Binding<String> {
+        Binding(
+            get: { entity.gmNotes },
+            set: { newValue in
+                entity.gmNotes = newValue
+                entity.touch()
+            }
+        )
+    }
+
+    // MARK: Trait group section
 
     private func traitGroupSection(_ group: TraitGroup) -> some View {
         Section {
@@ -227,46 +251,18 @@ struct EntityDetailView: View {
             HStack {
                 Text(group.name)
                 Spacer()
-                Menu {
-                    audienceOverrideMenu(for: group)
-                } label: {
-                    AudienceBadge(audience: entity.effectiveAudience(for: group))
-                }
-                .menuStyle(.borderlessButton)
-                .fixedSize()
+                AudienceMenu(
+                    audience: entity.sectionAudience(for: group),
+                    campaign: campaign,
+                    usual: (group.audience, entity.audienceOverrides[group.id] == nil, { setAudience(nil, for: group) }),
+                    onChange: { setAudience($0, for: group) }
+                )
             }
         }
     }
 
-    @ViewBuilder
-    private func audienceOverrideMenu(for group: TraitGroup) -> some View {
-        Button("Group default (\(group.defaultAudience.displayName))") {
-            setOverride(nil, for: group)
-        }
-        Button("GM Only") { setOverride(.gmOnly, for: group) }
-        Button("Party") { setOverride(.party, for: group) }
-        if !campaign.allPlayers.filter({ !$0.isArchived }).isEmpty {
-            Menu("Specific Players") {
-                ForEach(campaign.allPlayers.filter { !$0.isArchived }, id: \.id) { player in
-                    Button(player.name) {
-                        var current = entity.effectiveAudience(for: group)
-                        if current.kind != .players { current = .only([]) }
-                        var ids = current.playerIDs
-                        if ids.contains(player.id) { ids.remove(player.id) } else { ids.insert(player.id) }
-                        setOverride(.only(ids), for: group)
-                    }
-                }
-            }
-        }
-    }
-
-    private func setOverride(_ audience: Audience?, for group: TraitGroup) {
-        modelContext.performUndoable("Change Visibility") {
-            var overrides = entity.audienceOverrides
-            overrides[group.id] = audience
-            entity.audienceOverrides = overrides
-            entity.touch()
-        }
+    private func setAudience(_ audience: Audience?, for group: TraitGroup) {
+        ShareService.setAudience(audience, forSection: group, on: entity, in: campaign, context: modelContext)
     }
 
     // MARK: Backlinks
@@ -283,7 +279,7 @@ struct EntityDetailView: View {
                     } label: {
                         Label(thread.name, systemImage: "point.topleft.down.to.point.bottomright.curvepath")
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.row)
                 }
                 ForEach(events.sorted { ($0.startEpochDay ?? .max) < ($1.startEpochDay ?? .max) }, id: \.id) { event in
                     Button {
@@ -291,7 +287,7 @@ struct EntityDetailView: View {
                     } label: {
                         Label(event.name, systemImage: "calendar")
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.row)
                 }
             }
         }
@@ -312,7 +308,8 @@ struct PropertyRow: View {
         HStack(alignment: .firstTextBaseline) {
             VStack(alignment: .leading, spacing: 1) {
                 Text(definition.name)
-                if definition.audience.kind != .party {
+                // Properties outside a section have only their own setting.
+                if definition.traitGroup == nil || definition.audience.kind != .party {
                     AudienceBadge(audience: definition.audience)
                 }
             }

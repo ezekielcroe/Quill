@@ -21,16 +21,19 @@ enum Destination: Hashable, Identifiable {
     case traitGroup(id: UUID)
     case entityType(id: UUID)
     case mechanics
+    case handouts
+    case handout(id: UUID)
     case roster
-    case session                       // hosting / sharing
+    case session                       // hosting
+    case shareHistory
     case settings
 
     var id: Self { self }
 
     /// Sidebar-eligible roots (things that appear as sections).
     static func sidebarItems(for campaign: Campaign) -> [Destination] {
-        [.dashboard, .entities(typeID: nil), .threads, .calendar, .clocks,
-         .schema, .mechanics, .roster, .session, .settings]
+        [.dashboard, .handouts, .entities(typeID: nil), .threads, .calendar, .clocks,
+         .schema, .mechanics, .roster, .session, .shareHistory, .settings]
     }
 
     var label: String {
@@ -48,8 +51,11 @@ enum Destination: Hashable, Identifiable {
         case .traitGroup: "Trait Group"
         case .entityType: "Entity Type"
         case .mechanics: "Mechanics"
+        case .handouts: "Handouts"
+        case .handout: "Handout"
         case .roster: "Players"
         case .session: "Session"
+        case .shareHistory: "Sharing History"
         case .settings: "Settings"
         }
     }
@@ -63,8 +69,10 @@ enum Destination: Hashable, Identifiable {
         case .clocks: "circle.dotted.circle"
         case .schema, .traitGroup, .entityType: "list.bullet.rectangle"
         case .mechanics: "dice"
+        case .handouts, .handout: "doc.text.image"
         case .roster: "person.3"
         case .session: "antenna.radiowaves.left.and.right"
+        case .shareHistory: "clock.arrow.circlepath"
         case .settings: "gearshape"
         }
     }
@@ -99,6 +107,7 @@ final class Router {
         case .entity: root = .entities(typeID: nil); path = [destination]
         case .thread: root = .threads; path = [destination]
         case .event: root = .calendar; path = [destination]
+        case .handout: root = .handouts; path = [destination]
         case .traitGroup, .entityType: root = .schema; path = [destination]
         default: setRoot(destination)
         }

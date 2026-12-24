@@ -12,8 +12,7 @@ struct FormulaEvaluatorTests {
     /// Entity with Strength=14 (number), Bonus=3 (number), Mod (computed),
     /// Doubled (computed referencing Mod).
     private func makeFixture() throws -> (ModelContext, EntityInstance, [String: PropertyDefinition]) {
-        let container = try QuillContainer.makeInMemory()
-        let context = container.mainContext
+        let context = try TestStore.context()
 
         let campaign = Campaign(name: "Test")
         context.insert(campaign)

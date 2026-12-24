@@ -65,7 +65,7 @@ struct CampaignListView: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.row)
         .archiveDeleteMenu(
             recordName: campaign.name,
             cascadeNote: "Deletes the campaign and everything in it: entities, threads, events, clocks, images.",
@@ -197,6 +197,14 @@ struct DashboardView: View {
                 }
                 .buttonStyle(.borderedProminent)
             }
+            if let calendar = campaign.calendarSystem {
+                Toggle("Players can see the date", isOn: Binding(
+                    get: { calendar.isDateShared },
+                    set: { isShared in
+                        modelContext.performUndoable("Change Visibility") { calendar.isDateShared = isShared }
+                    }
+                ))
+            }
         }
     }
 
@@ -215,7 +223,7 @@ struct DashboardView: View {
                         }
                     }
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.row)
                 .padding(.vertical, 2)
             }
         }
@@ -262,7 +270,7 @@ struct DashboardView: View {
                         }
                     }
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.row)
                 .padding(.vertical, 2)
             }
         }

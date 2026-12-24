@@ -51,6 +51,7 @@ struct GMCampaignView: View {
                     sidebarRow(.calendar)
                     sidebarRow(.threads)
                     sidebarRow(.clocks)
+                    sidebarRow(.handouts)
                 }
                 Section("Library") {
                     sidebarRow(.entities(typeID: nil))
@@ -64,6 +65,7 @@ struct GMCampaignView: View {
                 Section("Table") {
                     sidebarRow(.roster)
                     sidebarRow(.session)
+                    sidebarRow(.shareHistory)
                     sidebarRow(.settings)
                 }
             }
@@ -183,10 +185,21 @@ struct GMCampaignView: View {
             }
         case .mechanics:
             MechanicsView(campaign: campaign)
+        case .handouts:
+            HandoutListView(campaign: campaign)
+        case .handout(let id):
+            if let handout = campaign.allHandouts.first(where: { $0.id == id }) {
+                HandoutDetailView(handout: handout, campaign: campaign)
+            } else {
+                EmptyHint(icon: "questionmark.circle", title: "Not found",
+                          message: "This handout no longer exists.")
+            }
         case .roster:
             RosterView(campaign: campaign)
         case .session:
             HostSessionView(campaign: campaign)
+        case .shareHistory:
+            ShareHistoryView(campaign: campaign)
         case .settings:
             CampaignSettingsView(campaign: campaign, onClose: onClose)
         }
@@ -230,7 +243,7 @@ struct QuickSwitcherView: View {
                     }
                 }
             }
-            .searchable(text: $query, placement: .automatic, prompt: "Entities, threads, events…")
+            .searchable(text: $query, placement: .automatic, prompt: "Entities, threads, events, handouts…")
             .navigationTitle("Go to")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -265,6 +278,11 @@ struct QuickSwitcherView: View {
         where !event.isArchived && event.name.localizedCaseInsensitiveContains(q) {
             results.append(Match(label: event.name, sublabel: "Event", icon: "calendar",
                                  destination: .event(id: event.id)))
+        }
+        for handout in campaign.allHandouts
+        where !handout.isArchived && handout.name.localizedCaseInsensitiveContains(q) {
+            results.append(Match(label: handout.name, sublabel: "Handout", icon: "doc.text.image",
+                                 destination: .handout(id: handout.id)))
         }
         return Array(results.prefix(30))
     }

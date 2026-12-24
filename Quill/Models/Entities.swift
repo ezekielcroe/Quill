@@ -12,7 +12,6 @@ final class EntityType {
     var colorHex: String = "#6B7280"
     var sortOrder: Int = 0
     var isArchived: Bool = false
-    var audienceData: Data?
     var seedKey: String?
 
     var campaign: Campaign?
@@ -33,11 +32,6 @@ final class EntityType {
     var referencingDefinitions: [PropertyDefinition]?
 
     // MARK: Computed
-
-    var defaultAudience: Audience {
-        get { Audience.from(audienceData) }
-        set { audienceData = newValue.toData() }
-    }
 
     var orderedTraitGroups: [TraitGroup] {
         (traitLinks ?? [])
@@ -90,13 +84,17 @@ final class EntityInstance {
     var name: String = ""
     /// Rich text with [[entity:UUID|alias]] link tokens — see RichTextLinks.
     var instanceDescription: String = ""
+    /// Never sent to players, whoever the entity is shared with.
+    var gmNotes: String = ""
     var isRetired: Bool = false
     var isArchived: Bool = false
     var createdAt: Date = Date()
     var modifiedAt: Date = Date()
 
-    /// Per-trait-group audience overrides: [traitGroupID: Audience],
-    /// JSON-encoded. Missing key = trait group default applies.
+    var audienceData: Data?
+
+    /// Sections with their own visibility on this entity:
+    /// [traitGroupID: Audience], JSON-encoded. Others use the group's.
     var audienceOverridesData: Data?
 
     var campaign: Campaign?
@@ -118,6 +116,10 @@ final class EntityInstance {
     @Relationship(deleteRule: .cascade, inverse: \ImageAttachment.entity)
     var imageAttachments: [ImageAttachment]?
 
+    /// Handouts outlive the entity they were attached to.
+    @Relationship(deleteRule: .nullify, inverse: \Handout.entity)
+    var handouts: [Handout]?
+
     /// Multi-reference property values pointing at this entity (inverse
     /// side; nullified on delete so referencing sheets show "—").
     var incomingPropertyReferences: [PropertyValueReference]?
@@ -127,6 +129,11 @@ final class EntityInstance {
     var incomingSingleReferences: [PropertyValue]?
 
     // MARK: Computed
+
+    var audience: Audience {
+        get { Audience.from(audienceData) }
+        set { audienceData = newValue.toData() }
+    }
 
     var audienceOverrides: [UUID: Audience] {
         get {
@@ -142,8 +149,12 @@ final class EntityInstance {
         }
     }
 
-    func effectiveAudience(for traitGroup: TraitGroup) -> Audience {
-        audienceOverrides[traitGroup.id] ?? traitGroup.defaultAudience
+    /// Who can see a section, as long as they can also see the entity.
+    func sectionAudience(for traitGroup: TraitGroup) -> Audience {
+        let overrides = audienceOverrides
+        // Settings that exist but can't be read might have hidden this section.
+        if overrides.isEmpty, let data = audienceOverridesData, data != Data("{}".utf8) { return .gmOnly }
+        return overrides[traitGroup.id] ?? traitGroup.audience
     }
 
     var linkedEvents: [CalendarEvent] {

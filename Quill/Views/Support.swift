@@ -1,20 +1,25 @@
+import ImageIO
 import SwiftUI
 import SwiftData
-
-// MARK: - Color from hex
 
 // MARK: - Audience UI
 
 struct AudienceBadge: View {
     let audience: Audience
+    var text: String?
 
     var body: some View {
-        Label(audience.displayName, systemImage: audience.iconName)
-            .font(.caption2)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
-            .background(background, in: Capsule())
-            .foregroundStyle(foreground)
+        // A Label would be restyled by forms and menus, which hides its text.
+        HStack(spacing: 4) {
+            Image(systemName: audience.iconName)
+            Text(text ?? audience.displayName).lineLimit(1)
+        }
+        .font(.caption2)
+        .padding(.horizontal, 6)
+        .padding(.vertical, 2)
+        .background(background, in: Capsule())
+        .foregroundStyle(foreground)
+        .accessibilityElement(children: .combine)
     }
 
     private var background: Color {
@@ -76,6 +81,23 @@ struct AudiencePicker: View {
             }
         )
     }
+}
+
+// MARK: - Rows
+
+/// A row that responds to taps across its full width. A plain button only
+/// responds where its label draws something.
+struct RowButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(.rect)
+            .opacity(configuration.isPressed ? 0.5 : 1)
+    }
+}
+
+extension ButtonStyle where Self == RowButtonStyle {
+    static var row: RowButtonStyle { RowButtonStyle() }
 }
 
 // MARK: - Archive / Delete
@@ -216,6 +238,14 @@ struct RichTextDisplay: View {
                 return text
             }
         }
+    }
+}
+
+extension Image {
+    init?(imageData: Data, label: String) {
+        guard let source = CGImageSourceCreateWithData(imageData as CFData, nil),
+              let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
+        self.init(image, scale: 1, label: Text(label))
     }
 }
 

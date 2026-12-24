@@ -51,7 +51,6 @@ enum PushReceiver {
             )
 
             campaign.name = push.campaignName
-            campaign.campaignDescription = push.campaignDescription
             campaign.source = .received
             campaign.sourceHostName = hostName
             campaign.modifiedAt = push.pushDate
@@ -233,7 +232,6 @@ enum PushReceiver {
             },
             update: { group, payload in
                 group.name = payload.name
-                group.groupDescription = payload.groupDescription
                 group.sortOrder = payload.sortOrder
             },
             context: context
@@ -278,7 +276,6 @@ enum PushReceiver {
             },
             update: { type, payload in
                 type.name = payload.name
-                type.typeDescription = payload.typeDescription
                 type.iconName = payload.iconName
                 type.colorHex = payload.colorHex
                 type.sortOrder = payload.sortOrder
@@ -325,11 +322,9 @@ enum PushReceiver {
 
     private static func applyDefinition(_ payload: PayloadV2.PropertyDefinitionPayload, to def: PropertyDefinition) {
         def.name = payload.name
-        def.propertyDescription = payload.propertyDescription
         def.propertyTypeRaw = payload.type
         def.sortOrder = payload.sortOrder
         def.isDecimal = payload.isDecimal
-        def.enumOptions = payload.enumOptions
         def.trackSegments = payload.trackSegments
         def.isTag = payload.isTag
     }

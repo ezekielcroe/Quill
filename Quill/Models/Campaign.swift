@@ -52,6 +52,14 @@ final class Campaign {
     @Relationship(deleteRule: .cascade, inverse: \EventType.campaign)
     var eventTypes: [EventType]?
 
+    // MARK: Relationships — sharing
+
+    @Relationship(deleteRule: .cascade, inverse: \Handout.campaign)
+    var handouts: [Handout]?
+
+    @Relationship(deleteRule: .cascade, inverse: \ShareRecord.campaign)
+    var shareRecords: [ShareRecord]?
+
     // MARK: Relationships — table
 
     @Relationship(deleteRule: .cascade, inverse: \Player.campaign)
@@ -72,6 +80,9 @@ final class Campaign {
     var allPlayers: [Player] { players ?? [] }
     var allMechanics: [ResolutionMechanic] { resolutionMechanics ?? [] }
     var allImageAssets: [ImageAsset] { imageAssets ?? [] }
+    var allHandouts: [Handout] { handouts ?? [] }
+    /// Newest first.
+    var shareHistory: [ShareRecord] { (shareRecords ?? []).sorted { $0.date > $1.date } }
 
     var source: CampaignSource {
         get { CampaignSource(rawValue: sourceRaw) ?? .local }
@@ -140,6 +151,9 @@ final class CalendarSystem {
 
     /// The campaign's current date as an absolute epoch day.
     var currentEpochDay: Int?
+
+    /// Whether players can see the current date.
+    var isDateShared: Bool = false
 
     var campaign: Campaign?
 
