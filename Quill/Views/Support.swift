@@ -1,3 +1,4 @@
+import Accessibility
 import ImageIO
 import SwiftUI
 
@@ -75,6 +76,60 @@ struct NameSheet: View {
         guard !trimmed.isEmpty else { return }
         dismiss()
         onCreate(trimmed)
+    }
+}
+
+// MARK: - Saying what happened
+
+/// A line about what was just done, with the way to it.
+struct Notice: Equatable {
+    let text: String
+    let destination: Destination
+}
+
+extension View {
+    /// Shows a notice at the bottom until it is closed or replaced.
+    func notice(_ notice: Binding<Notice?>) -> some View { modifier(NoticeBar(notice: notice)) }
+
+    /// The frame of a one-line bar that sits over the top or bottom of a screen.
+    func barFrame() -> some View {
+        padding(.leading, 16)
+            .padding(.trailing, 8)
+            .padding(.vertical, 4)
+            .frame(minHeight: 52)
+            .background(.background, in: .rect(cornerRadius: 12))
+            .overlay { RoundedRectangle(cornerRadius: 12).stroke(.separator) }
+            .padding(.horizontal, 16)
+    }
+}
+
+private struct NoticeBar: ViewModifier {
+    @Binding var notice: Notice?
+    @Environment(Router.self) private var router
+
+    func body(content: Content) -> some View {
+        content
+            .safeAreaInset(edge: .bottom) {
+                if let notice {
+                    HStack(spacing: 12) {
+                        Text(notice.text).lineLimit(2)
+                        Spacer()
+                        Button("Open") {
+                            self.notice = nil
+                            router.open(notice.destination)
+                        }
+                        Button("Close", systemImage: "xmark") { self.notice = nil }
+                            .labelStyle(.iconOnly)
+                            .tapTarget()
+                    }
+                    .buttonStyle(.borderless)
+                    .barFrame()
+                    .padding(.vertical, 16)
+                }
+            }
+            .onChange(of: notice) { _, notice in
+                if let notice { AccessibilityNotification.Announcement(notice.text).post() }
+            }
     }
 }
 

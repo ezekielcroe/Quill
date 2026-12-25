@@ -1,7 +1,5 @@
-import PhotosUI
 import SwiftData
 import SwiftUI
-import UniformTypeIdentifiers
 
 // MARK: - List
 
@@ -141,76 +139,13 @@ struct HandoutDetailView: View {
                 }
             }
             RecordTextSection(record: handout)
-            HandoutImageSection(handout: handout)
+            PictureSection(item: handout, name: handout.name)
+            NotesSection(item: handout, campaign: campaign)
         }
         .formStyle(.grouped)
         .navigationTitle(handout.name)
         .sheet(isPresented: $isAttaching) {
             AttachHandoutSheet(handout: handout, campaign: campaign)
-        }
-    }
-}
-
-struct HandoutImageSection: View {
-    let handout: Handout
-
-    @Environment(\.modelContext) private var modelContext
-    @State private var photo: PhotosPickerItem?
-    @State private var isChoosingFile = false
-    @State private var isLoading = false
-    @State private var errorMessage: String?
-
-    var body: some View {
-        Section("Picture") {
-            if let data = handout.imageData, let image = Image(imageData: data, label: handout.name) {
-                image.resizable().scaledToFit().frame(maxHeight: 320)
-            }
-            PhotosPicker(selection: $photo, matching: .images) {
-                Label("Choose from Photos", systemImage: "photo.on.rectangle")
-            }
-            Button("Choose File", systemImage: "folder") { isChoosingFile = true }
-            if handout.hasImage {
-                Button("Remove Picture", systemImage: "trash", role: .destructive) { setImage(nil) }
-            }
-            if isLoading { ProgressView("Preparing picture…") }
-            if let errorMessage {
-                Label(errorMessage, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
-            }
-        }
-        .fileImporter(isPresented: $isChoosingFile, allowedContentTypes: [.image]) { result in
-            guard case .success(let url) = result else { return }
-            Task { await load { try readFile(at: url) } }
-        }
-        .onChange(of: photo) { _, item in
-            guard let item else { return }
-            photo = nil
-            Task { await load { try await item.loadTransferable(type: Data.self) } }
-        }
-    }
-
-    private func readFile(at url: URL) throws -> Data {
-        let hasAccess = url.startAccessingSecurityScopedResource()
-        defer { if hasAccess { url.stopAccessingSecurityScopedResource() } }
-        return try Data(contentsOf: url)
-    }
-
-    private func load(_ read: () async throws -> Data?) async {
-        isLoading = true
-        errorMessage = nil
-        defer { isLoading = false }
-        guard let original = try? await read(),
-              let jpeg = await Task.detached(operation: { ImageImport.jpeg(from: original) }).value
-        else {
-            errorMessage = "That picture couldn't be opened. Try a JPEG, PNG or HEIC file."
-            return
-        }
-        setImage(jpeg)
-    }
-
-    private func setImage(_ data: Data?) {
-        modelContext.performUndoable(data == nil ? "Remove Picture" : "Add Picture") {
-            handout.setImage(data)
-            handout.touch()
         }
     }
 }

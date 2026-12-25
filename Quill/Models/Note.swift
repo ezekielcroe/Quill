@@ -30,18 +30,38 @@ final class Note: Archivable, Taggable, Pictured {
     var handouts: [Handout]?
 
     /// The first line that has something on it.
-    var title: String { split.title }
+    var title: String { Self.split(text).title }
 
     /// Everything after the title.
-    var body: String { split.body }
+    var body: String { Self.split(text).body }
 
-    var isUsed: Bool {
-        !(events ?? []).isEmpty || !(threads ?? []).isEmpty || !(tracks ?? []).isEmpty || !(handouts ?? []).isEmpty
+    /// The title, or what to call a note that has none.
+    var displayName: String {
+        title.isEmpty ? (hasImage ? "Picture" : "Empty note") : title
     }
 
-    private var split: (title: String, body: String) {
+    /// Everything made from this note or linked to it.
+    var uses: [any Shareable] {
+        (events ?? []) + (threads ?? []) + (tracks ?? []) + (handouts ?? [])
+    }
+
+    var isUsed: Bool { !uses.isEmpty }
+
+    /// "1 event, 2 handouts"
+    var usesSummary: String {
+        [("event", events?.count), ("thread", threads?.count), ("track", tracks?.count), ("handout", handouts?.count)]
+            .compactMap { kind, amount in
+                guard let amount, amount > 0 else { return nil }
+                return "\(amount) \(kind)\(amount == 1 ? "" : "s")"
+            }
+            .joined(separator: ", ")
+    }
+
+    func touch() { modifiedAt = .now }
+
+    static func split(_ text: String) -> (title: String, body: String) {
         let lines = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            .split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false)
+            .split(maxSplits: 1, omittingEmptySubsequences: false, whereSeparator: \.isNewline)
         return (lines.first.map { $0.trimmingCharacters(in: .whitespaces) } ?? "",
                 lines.count > 1 ? lines[1].trimmingCharacters(in: .whitespacesAndNewlines) : "")
     }
@@ -52,4 +72,8 @@ final class Note: Archivable, Taggable, Pictured {
         self.createdAt = Date()
         self.modifiedAt = Date()
     }
+}
+
+extension [Note] {
+    var newestFirst: [Note] { sorted { $0.createdAt > $1.createdAt } }
 }

@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// Finds events, threads, tracks and handouts by name.
+/// Finds events, threads, tracks and handouts by name, and notes by anything
+/// in them.
 struct FindView: View {
     let campaign: Campaign
     let onSelect: (Destination) -> Void
@@ -34,12 +35,12 @@ struct FindView: View {
             .overlay {
                 if matches.isEmpty && query.isEmpty {
                     EmptyHint(icon: "magnifyingglass", title: "Nothing to find yet",
-                              message: "Events, threads, tracks and handouts are listed here once you add them.")
+                              message: "Notes, events, threads, tracks and handouts are listed here once you add them.")
                 } else if matches.isEmpty {
                     ContentUnavailableView.search(text: query)
                 }
             }
-            .searchable(text: $query, isPresented: $isSearching, prompt: "Events, threads, tracks and handouts")
+            .searchable(text: $query, isPresented: $isSearching, prompt: "Search this campaign")
             .navigationTitle("Find")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -53,13 +54,12 @@ struct FindView: View {
     }
 
     private var matches: [Match] {
-        func found(_ records: [any Shareable], _ destination: (UUID) -> Destination) -> [Match] {
-            records
-                .filter { !$0.isArchived && (query.isEmpty || $0.name.localizedStandardContains(query)) }
-                .map { Match(name: $0.name, destination: destination($0.id)) }
-        }
-        let all = found(campaign.allEvents, Destination.event) + found(campaign.allThreads, Destination.thread)
-            + found(campaign.allTracks, Destination.track) + found(campaign.allHandouts, Destination.handout)
-        return Array(all.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }.prefix(50))
+        func isMatch(_ text: String) -> Bool { query.isEmpty || text.localizedStandardContains(query) }
+        let records: [any Shareable] = campaign.allEvents + campaign.allThreads + campaign.allTracks + campaign.allHandouts
+        let found = records.filter { !$0.isArchived && isMatch($0.name) }
+            .map { Match(name: $0.name, destination: .record($0)) }
+        let notes = (campaign.notes ?? []).filter { !$0.isArchived && isMatch($0.text) }
+            .map { Match(name: $0.displayName, destination: .note($0.id)) }
+        return Array((found + notes).sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }.prefix(50))
     }
 }

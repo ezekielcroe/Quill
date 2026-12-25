@@ -178,15 +178,27 @@ struct NewTrackButton: View {
 struct NewTrackSheet: View {
     let campaign: Campaign
     let thread: StoryThread?
+    /// The note it is being made from, if any.
+    let excerpt: Excerpt?
+    let onCreate: (Track) -> Void
 
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
-    @State private var name = ""
+    @State private var name: String
     @FocusState private var isNaming: Bool
     @State private var shape = Track.Shape.segments
     @State private var segments = 6
     @State private var maximum = 12
     @State private var hasMaximum = false
+
+    init(campaign: Campaign, thread: StoryThread? = nil, excerpt: Excerpt? = nil,
+         onCreate: @escaping (Track) -> Void = { _ in }) {
+        self.campaign = campaign
+        self.thread = thread
+        self.excerpt = excerpt
+        self.onCreate = onCreate
+        _name = State(initialValue: excerpt?.name ?? "")
+    }
 
     private var trimmed: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
 
@@ -231,18 +243,20 @@ struct NewTrackSheet: View {
     }
 
     private func create() {
+        let limit: Int? = switch shape {
+        case .segments: segments
+        case .number: hasMaximum ? maximum : nil
+        case .dice: nil
+        }
+        let track = Track(name: trimmed, shape: shape, limit: limit)
         modelContext.performUndoable("Add Track") {
-            let limit: Int? = switch shape {
-            case .segments: segments
-            case .number: hasMaximum ? maximum : nil
-            case .dice: nil
-            }
-            let track = Track(name: trimmed, shape: shape, limit: limit)
             modelContext.insert(track)
             track.campaign = campaign
             track.thread = thread
+            if let excerpt { Bank.fill(track, from: excerpt) }
         }
         dismiss()
+        onCreate(track)
     }
 }
 
@@ -270,6 +284,7 @@ struct TrackDetailView: View {
             TrackProgressSection(track: track, campaign: campaign)
             RecordTextSection(record: track)
             TrackHistorySection(track: track)
+            NotesSection(item: track, campaign: campaign)
         }
         .formStyle(.grouped)
         .navigationTitle(track.name)

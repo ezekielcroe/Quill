@@ -7,7 +7,6 @@ struct GMCampaignView: View {
     let onClose: () -> Void
 
     @State private var router = Router()
-    @State private var isFinding = false
 
     var body: some View {
         NavigationSplitView {
@@ -25,10 +24,18 @@ struct GMCampaignView: View {
                         .help("Go back to your campaigns")
                 }
                 ToolbarItem {
-                    Button("Find", systemImage: "magnifyingglass") { isFinding = true }
-                        .keyboardShortcut("k")
+                    Button("Find", systemImage: "magnifyingglass") { router.isFinding = true }
                         .help("Find anything in this campaign (⌘K)")
                 }
+            }
+            .safeAreaInset(edge: .bottom) {
+                Button { router.isWritingNote = true } label: {
+                    Label("New Note", systemImage: "square.and.pencil").frame(maxWidth: .infinity)
+                }
+                .controlSize(.large)
+                .buttonStyle(.bordered)
+                .padding(16)
+                .help("Write down an idea (⇧⌘N)")
             }
         } detail: {
             NavigationStack(path: $router.path) {
@@ -42,10 +49,29 @@ struct GMCampaignView: View {
             // section makes the first screen appear.
             .id(router.root)
         }
-        .sheet(isPresented: $isFinding) {
+        .sheet(isPresented: $router.isFinding) {
             FindView(campaign: campaign) { router.jump(to: $0) }
         }
+        .sheet(isPresented: $router.isWritingNote) { NewNoteSheet(campaign: campaign) }
         .environment(router)
+        .focusedSceneValue(router)
+    }
+}
+
+/// Reaches the open campaign from the menu bar and the keyboard, whichever
+/// screen it is on.
+struct CampaignCommands: Commands {
+    @FocusedValue(Router.self) private var router
+
+    var body: some Commands {
+        CommandGroup(after: .newItem) {
+            Button("New Note") { router?.isWritingNote = true }
+                .keyboardShortcut("n", modifiers: [.command, .shift])
+                .disabled(router == nil)
+            Button("Find in Campaign…") { router?.isFinding = true }
+                .keyboardShortcut("k")
+                .disabled(router == nil)
+        }
     }
 }
 
@@ -67,6 +93,7 @@ private struct CampaignScreen: View {
     @ViewBuilder private var screen: some View {
         switch destination {
         case .table: TableScreen(campaign: campaign)
+        case .bank: BankView(campaign: campaign)
         case .calendar: CalendarView(campaign: campaign)
         case .threads: ThreadListView(campaign: campaign)
         case .handouts: HandoutListView(campaign: campaign)
@@ -74,6 +101,8 @@ private struct CampaignScreen: View {
         case .settings: SettingsView(campaign: campaign, onClose: onClose)
         case .session: HostSessionView(campaign: campaign)
         case .shareHistory: ShareHistoryView(campaign: campaign)
+        case .note(let id):
+            RecordScreen(record: campaign.notes?.first { $0.id == id }) { NoteDetailView(note: $0, campaign: campaign) }
         case .event(let id):
             RecordScreen(record: campaign.allEvents.first { $0.id == id }) { EventDetailView(event: $0, campaign: campaign) }
         case .thread(let id):
@@ -87,7 +116,7 @@ private struct CampaignScreen: View {
 }
 
 /// Shows a record, or says so if it was deleted, here or on another device.
-private struct RecordScreen<Record: LibraryRecord, Content: View>: View {
+struct RecordScreen<Record: KeptRecord, Content: View>: View {
     let record: Record?
     @ViewBuilder let content: (Record) -> Content
 

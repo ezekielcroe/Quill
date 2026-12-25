@@ -181,7 +181,7 @@ Everything that goes stays in the git history at `5dd7f1c`.
 2. **Share model (A) (done).** *Done when tests show that nothing reaches a player unless it was shared with them.*
 3. **Links, server and player page (B, C, D) (built, not yet tried on phones).** *Done when an iPhone and an Android phone join by QR code, receive different secrets, catch up after being locked, and save notes that open with Wi-Fi off. Run it once hosted from a Mac and once from an iPad.*
 4. **Reorganise (done).** Put the new models in place, remove what goes, and fit the existing calendar, thread, track and handout screens and the player page to them. *Done when the app builds with no unused files, and the privacy tests pass on the new models.*
-5. **The bank (E).** *Done when an idea can go from typing to a shared handout without leaving the screen, a pasted document becomes separate notes, and a note written on an iPhone turns up on the iPad.*
+5. **The bank (E) (built, iCloud not yet tried).** *Done when an idea can go from typing to a shared handout without leaving the screen, a pasted document becomes separate notes, and a note written on an iPhone turns up on the iPad.*
 6. **Players and stats (G).** *Done when a GM with no stats and a GM with six both have a screen that suits them.*
 7. **Table screen (H).** *Done when a GM can run a mock session from it alone.*
 8. **Starter sets (I),** beginning with D&D and Call of Cthulhu. *Done when a new campaign is ready to use from its first screen.*
@@ -227,6 +227,16 @@ Step 4, on 25 December 2026: 57 tests pass and both apps build without warnings 
 - Every section was used by hand on an iPad simulator, and the main ones in a narrow window on an iPhone simulator.
 - The player page was read in a browser at 375 and 1280 pixels wide while the iPad hosted. Changes arrived without losing the reader's place, and unsharing a track removed it from an open page.
 - On the Mac, each screen and most sheets were looked at on sample data, mostly in dark mode. Nobody has clicked through the Mac app yet, because macOS did not let Claude control it.
+
+Step 5, on 25 December 2026: 71 tests pass, 14 of them on the bank, and both apps build without warnings from Quill's code. The five privacy rules were broken one at a time in a copy, and the tests caught each one by itself.
+
+- On an iPad simulator, an idea went from typing to a handout shared with one player without leaving the bank. Text left out of the handout stayed in the note only.
+- Pasted text was split into three notes. A picture became a note, then a handout, and the handout stayed after the note was deleted.
+- One selected word became a track, a note was linked to an existing thread, and Find turned up a note by a word inside it.
+- On an iPhone simulator, notes were written, tagged, opened, archived and restored, and the bank switched between two campaigns.
+- On the Mac, the new screens were looked at on sample data in light mode. Clicking through them is still to do.
+
+Still to test with your own devices, to finish step 5: a note written on an iPhone turning up on the iPad through iCloud.
 
 Left over for the clean-up step:
 

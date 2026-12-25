@@ -36,7 +36,7 @@ struct ThreadListView: View {
             }
         }
         .sheet(isPresented: $isNamingThread) { NameSheet(title: "New Thread", onCreate: create) }
-        .sheet(isPresented: $isAddingTrack) { NewTrackSheet(campaign: campaign, thread: nil) }
+        .sheet(isPresented: $isAddingTrack) { NewTrackSheet(campaign: campaign) }
         .overlay {
             if threads.isEmpty && looseTracks.isEmpty && archivedTracks.isEmpty {
                 EmptyHint(icon: Destination.threads.systemImage, title: "No threads yet",
@@ -134,8 +134,9 @@ struct ThreadDetailView: View {
             }
             LinkedRecordsSection(linked: (thread.events ?? []).inOrder,
                                  candidates: campaign.allEvents.inOrder,
-                                 campaign: campaign, destination: Destination.event, toggle: toggle)
+                                 campaign: campaign, toggle: toggle)
             HandoutsSection(handouts: thread.handouts, owner: .thread(thread), campaign: campaign)
+            NotesSection(item: thread, campaign: campaign)
         }
         .formStyle(.grouped)
         .navigationTitle(thread.name)

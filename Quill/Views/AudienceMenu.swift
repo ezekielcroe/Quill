@@ -10,41 +10,44 @@ struct ShareMenu<Item: Shareable>: View {
     @Environment(\.modelContext) private var modelContext
 
     var body: some View {
-        let audience = item.audience
+        let audience = Binding(get: { item.audience }, set: {
+            ShareService.setAudience($0, for: item, in: campaign, context: modelContext)
+        })
         Menu {
-            Toggle("GM Only", isOn: choice(.gmOnly))
-            Toggle("Party", isOn: choice(.party))
+            Toggle("GM Only", isOn: choice(.gmOnly, in: audience))
+            Toggle("Party", isOn: choice(.party, in: audience))
             if !campaign.activePlayers.isEmpty { Divider() }
-            ForEach(campaign.activePlayers) { player in
-                Toggle(player.name, isOn: membership(of: player.id))
-            }
+            PlayerToggles(audience: audience, campaign: campaign)
         } label: {
-            AudienceLabel(audience: audience, campaign: campaign).tapTarget().accessibilityHidden(true)
+            AudienceLabel(audience: item.audience, campaign: campaign).tapTarget().accessibilityHidden(true)
         }
         .menuStyle(.button)
         .buttonStyle(.borderless)
         .fixedSize()
-        .accessibilityLabel("Visible to \(audience.names(in: campaign))")
+        .accessibilityLabel("Visible to \(item.audience.names(in: campaign))")
     }
 
-    private func choice(_ option: Audience) -> Binding<Bool> {
-        Binding(get: { item.audience.kind == option.kind }, set: { _ in share(with: option) })
+    private func choice(_ option: Audience, in audience: Binding<Audience>) -> Binding<Bool> {
+        Binding(get: { audience.wrappedValue.kind == option.kind }, set: { _ in audience.wrappedValue = option })
+    }
+}
+
+/// A switch for each player. With none chosen, only the GM can see it.
+struct PlayerToggles: View {
+    @Binding var audience: Audience
+    let campaign: Campaign
+
+    var body: some View {
+        ForEach(campaign.activePlayers) { player in
+            Toggle(player.name, isOn: Binding(get: { chosen.contains(player.id) }, set: { isIncluded in
+                var ids = chosen
+                if isIncluded { ids.insert(player.id) } else { ids.remove(player.id) }
+                audience = ids.isEmpty ? .gmOnly : .only(ids)
+            }))
+        }
     }
 
-    private func membership(of id: UUID) -> Binding<Bool> {
-        Binding(
-            get: { item.audience.kind == .players && item.audience.playerIDs.contains(id) },
-            set: { isIncluded in
-                var ids = item.audience.kind == .players ? item.audience.playerIDs : []
-                if isIncluded { ids.insert(id) } else { ids.remove(id) }
-                share(with: ids.isEmpty ? .gmOnly : .only(ids))
-            }
-        )
-    }
-
-    private func share(with audience: Audience) {
-        ShareService.setAudience(audience, for: item, in: campaign, context: modelContext)
-    }
+    private var chosen: Set<UUID> { audience.kind == .players ? audience.playerIDs : [] }
 }
 
 /// Who can see something, in words and an icon.

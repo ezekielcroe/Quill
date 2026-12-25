@@ -19,6 +19,9 @@ protocol Shareable: Archivable {
     var text: String { get set }
     var modifiedAt: Date { get set }
     var audienceData: Data? { get set }
+    var campaign: Campaign? { get set }
+    /// The ideas in the bank behind it. Players never see these.
+    var notes: [Note]? { get set }
 }
 
 extension Shareable {
@@ -38,6 +41,7 @@ protocol Pictured: AnyObject {
     /// In pixels, so pages can reserve the space before the picture loads.
     var imageWidth: Int { get set }
     var imageHeight: Int { get set }
+    func touch()
 }
 
 extension Pictured {

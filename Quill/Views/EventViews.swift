@@ -94,10 +94,11 @@ struct EventDetailView: View {
             RecordTextSection(record: event)
             LinkedRecordsSection(linked: (event.threads ?? []).inOrder,
                                  candidates: campaign.allThreads.inOrder,
-                                 campaign: campaign, destination: Destination.thread) { thread in
+                                 campaign: campaign) { thread in
                 modelContext.performUndoable("Change Threads") { event.toggleLink(to: thread) }
             }
             HandoutsSection(handouts: event.handouts, owner: .event(event), campaign: campaign)
+            NotesSection(item: event, campaign: campaign)
         }
         .formStyle(.grouped)
         .navigationTitle(event.name)

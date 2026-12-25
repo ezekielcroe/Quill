@@ -41,32 +41,44 @@ struct TagField: View {
     let campaign: Campaign
 
     @Environment(\.modelContext) private var modelContext
+
+    var body: some View {
+        LabeledContent("Tags") {
+            TagMenu(tags: Binding(get: { item.tags ?? [] }, set: { tags in
+                modelContext.performUndoable("Change Tags") { item.tags = tags }
+            }), campaign: campaign)
+        }
+    }
+}
+
+struct TagMenu: View {
+    @Binding var tags: [Tag]
+    let campaign: Campaign
+
+    @Environment(\.modelContext) private var modelContext
     @State private var isNaming = false
 
     var body: some View {
-        let tags = item.tags ?? []
-        LabeledContent("Tags") {
-            Menu {
-                ForEach(campaign.sortedTags) { tag in
-                    Toggle(tag.name, isOn: Binding(get: { tags.contains(tag) }, set: { set(tag, $0) }))
-                }
-                Divider()
-                Button("New Tag…", systemImage: "plus") { isNaming = true }
-            } label: {
-                if tags.isEmpty {
-                    Text("Add Tags")
-                } else {
-                    #if os(macOS)
-                    // A Mac menu shows only the first piece of text in its label.
-                    Text(tags.map(\.name).sorted().joined(separator: ", "))
-                    #else
-                    TagNames(tags: tags)
-                    #endif
-                }
+        Menu {
+            ForEach(campaign.sortedTags) { tag in
+                Toggle(tag.name, isOn: Binding(get: { tags.contains(tag) }, set: { set(tag, $0) }))
             }
-            .menuStyle(.button)
-            .buttonStyle(.borderless)
+            Divider()
+            Button("New Tag…", systemImage: "plus") { isNaming = true }
+        } label: {
+            if tags.isEmpty {
+                Text("Add Tags")
+            } else {
+                #if os(macOS)
+                // A Mac menu shows only the first piece of text in its label.
+                Text(tags.map(\.name).sorted().joined(separator: ", "))
+                #else
+                TagNames(tags: tags)
+                #endif
+            }
         }
+        .menuStyle(.button)
+        .buttonStyle(.borderless)
         .sheet(isPresented: $isNaming) {
             NameSheet(title: "New Tag") { name in
                 modelContext.performUndoable("Add Tag") { set(campaign.addTag(named: name), true) }
@@ -75,12 +87,9 @@ struct TagField: View {
     }
 
     private func set(_ tag: Tag, _ isOn: Bool) {
-        modelContext.performUndoable("Change Tags") {
-            var tags = item.tags ?? []
-            tags.removeAll { $0 == tag }
-            if isOn { tags.append(tag) }
-            item.tags = tags
-        }
+        var changed = tags.filter { $0 != tag }
+        if isOn { changed.append(tag) }
+        tags = changed
     }
 }
 

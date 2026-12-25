@@ -4,6 +4,7 @@ import SwiftUI
 enum Destination: Hashable, Identifiable {
     // In the sidebar
     case table
+    case bank
     case calendar
     case threads
     case handouts
@@ -11,6 +12,7 @@ enum Destination: Hashable, Identifiable {
     case settings
 
     // Opened from those
+    case note(UUID)
     case event(UUID)
     case thread(UUID)
     case track(UUID)
@@ -20,16 +22,18 @@ enum Destination: Hashable, Identifiable {
 
     var id: Self { self }
 
-    static let sidebar: [Destination] = [.table, .calendar, .threads, .handouts, .players, .settings]
+    static let sidebar: [Destination] = [.table, .bank, .calendar, .threads, .handouts, .players, .settings]
 
     var label: String {
         switch self {
         case .table: "Table"
+        case .bank: "Bank"
         case .calendar: "Calendar"
         case .threads: "Threads"
         case .handouts: "Handouts"
         case .players: "Players"
         case .settings: "Settings"
+        case .note: "Note"
         case .event: "Event"
         case .thread: "Thread"
         case .track: "Track"
@@ -42,6 +46,8 @@ enum Destination: Hashable, Identifiable {
     var systemImage: String {
         switch self {
         case .table: "rectangle.3.group"
+        case .bank: "tray.full"
+        case .note: "tray"
         case .calendar, .event: "calendar"
         case .threads, .thread: "point.topleft.down.to.point.bottomright.curvepath"
         case .track: "circle.dotted.circle"
@@ -56,11 +62,22 @@ enum Destination: Hashable, Identifiable {
     /// The sidebar row a screen belongs under.
     var root: Destination {
         switch self {
+        case .note: .bank
         case .event: .calendar
         case .thread, .track: .threads
         case .handout: .handouts
         case .session, .shareHistory: .table
         default: self
+        }
+    }
+
+    /// The screen of something the GM can share.
+    static func record(_ item: any Shareable) -> Destination {
+        switch item {
+        case is CalendarEvent: .event(item.id)
+        case is StoryThread: .thread(item.id)
+        case is Track: .track(item.id)
+        default: .handout(item.id)
         }
     }
 }
@@ -81,6 +98,10 @@ final class Router {
     var path: [Destination] = []
     /// What to open once its section is on screen.
     private var waiting: Destination?
+
+    // Sheets that open over any screen, from a button or the menu bar.
+    var isFinding = false
+    var isWritingNote = false
 
     /// Opens a screen, or goes back to it if it is already open, so linked
     /// records don't pile up when the GM follows them in a circle.

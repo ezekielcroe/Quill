@@ -1,11 +1,24 @@
 import SwiftData
 import SwiftUI
 
-/// The pieces that events, threads, tracks and handouts have in common.
-protocol LibraryRecord: PersistentModel, Shareable {
+/// Something with a screen of its own, which can be archived or deleted.
+protocol KeptRecord: PersistentModel, Archivable {
     static var kind: String { get }
     /// What else changes when one is deleted.
     static var deletionNote: String { get }
+    var displayName: String { get }
+}
+
+/// The pieces that events, threads, tracks and handouts have in common.
+protocol LibraryRecord: KeptRecord, Shareable {}
+
+extension LibraryRecord {
+    var displayName: String { name }
+}
+
+extension Note: KeptRecord {
+    static var kind: String { "Note" }
+    static var deletionNote: String { "Whatever you made from it is kept." }
 }
 
 extension CalendarEvent: LibraryRecord {
@@ -81,76 +94,176 @@ struct LinkedRecordsSection<Item: LibraryRecord>: View {
     let linked: [Item]
     let candidates: [Item]
     let campaign: Campaign
-    let destination: (UUID) -> Destination
     let toggle: (Item) -> Void
 
     @State private var isChoosing = false
 
     var body: some View {
         Section("\(Item.kind)s") {
-            ForEach(linked.filter { !$0.isArchived }, id: \.id) { item in
-                LinkedRecordRow(item: item, campaign: campaign, destination: destination(item.id))
-            }
+            ForEach(linked.filter { !$0.isArchived }, id: \.id) { LinkedRecordRow(item: $0, campaign: campaign) }
             Button("Choose \(Item.kind)s", systemImage: "link") { isChoosing = true }
                 .sheet(isPresented: $isChoosing) {
-                    LinkChecklist(items: candidates.filter { !$0.isArchived },
-                                  linkedIDs: Set(linked.map(\.id)), toggle: toggle)
+                    LinkChecklist(title: "Choose \(Item.kind)s",
+                                  groups: [LinkGroup(title: "\(Item.kind)s", records: candidates)],
+                                  linkedIDs: Set(linked.map(\.id))) { id in
+                        if let item = candidates.first(where: { $0.id == id }) { toggle(item) }
+                    }
                 }
         }
     }
 }
 
+/// The ideas in the bank behind a record. Players never see these.
+struct NotesSection: View {
+    let item: any Shareable
+    let campaign: Campaign
+
+    @Environment(\.modelContext) private var modelContext
+    @Environment(Router.self) private var router
+    @State private var isChoosing = false
+
+    var body: some View {
+        let linked = item.notes ?? []
+        let candidates = (campaign.notes ?? []).newestFirst
+        Section {
+            ForEach(linked.filter { !$0.isArchived }.newestFirst) { note in
+                Button {
+                    router.open(.note(note.id))
+                } label: {
+                    HStack {
+                        Text(note.displayName).lineLimit(1)
+                        Spacer()
+                        RowChevron()
+                    }
+                }
+                .buttonStyle(.row)
+            }
+            Button("Choose Notes", systemImage: "link") { isChoosing = true }
+                .sheet(isPresented: $isChoosing) {
+                    LinkChecklist(title: "Choose Notes", groups: [LinkGroup(title: "Notes", notes: candidates)],
+                                  linkedIDs: Set(linked.map(\.id))) { id in
+                        guard let note = candidates.first(where: { $0.id == id }) else { return }
+                        modelContext.performUndoable("Change Notes") { item.toggleLink(to: note) }
+                    }
+                }
+        } header: {
+            Text("From your bank")
+        } footer: {
+            Text("Only you can see these.")
+        }
+    }
+}
+
+extension Shareable {
+    func toggleLink(to note: Note) {
+        var linked = notes ?? []
+        if linked.contains(note) { linked.removeAll { $0 == note } } else { linked.append(note) }
+        notes = linked
+    }
+}
+
 /// A button, because a NavigationLink to a screen that is already open stays
 /// highlighted.
-private struct LinkedRecordRow<Item: LibraryRecord>: View {
-    let item: Item
+struct LinkedRecordRow: View {
+    let item: any Shareable
     let campaign: Campaign
-    let destination: Destination
+    var showsIcon = false
 
     @Environment(Router.self) private var router
 
     var body: some View {
+        let destination = Destination.record(item)
         Button {
             router.open(destination)
         } label: {
             HStack {
+                if showsIcon {
+                    Image(systemName: destination.systemImage)
+                        .foregroundStyle(.secondary)
+                        .frame(width: 24)
+                        .accessibilityLabel(destination.label)
+                }
                 Text(item.name)
                 Spacer()
                 AudienceLabel(audience: item.audience, campaign: campaign)
-                Image(systemName: "chevron.forward")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.tertiary)
-                    .accessibilityHidden(true)
+                RowChevron()
             }
         }
         .buttonStyle(.row)
     }
 }
 
-private struct LinkChecklist<Item: LibraryRecord>: View {
-    let items: [Item]
+struct RowChevron: View {
+    var body: some View {
+        Image(systemName: "chevron.forward")
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(.tertiary)
+            .accessibilityHidden(true)
+    }
+}
+
+/// Things that can be linked, under one heading.
+struct LinkGroup: Identifiable {
+    struct Choice: Identifiable {
+        let id: UUID
+        let name: String
+    }
+
+    let title: String
+    let choices: [Choice]
+    var id: String { title }
+
+    init(title: String, records: [any Shareable]) {
+        self.title = title
+        choices = records.filter { !$0.isArchived }.map { Choice(id: $0.id, name: $0.name) }
+    }
+
+    init(title: String, notes: [Note]) {
+        self.title = title
+        choices = notes.filter { !$0.isArchived }.map { Choice(id: $0.id, name: $0.displayName) }
+    }
+}
+
+struct LinkChecklist: View {
+    let title: String
+    let groups: [LinkGroup]
     let linkedIDs: Set<UUID>
-    let toggle: (Item) -> Void
+    let toggle: (UUID) -> Void
 
     @Environment(\.dismiss) private var dismiss
     @State private var searchText = ""
 
     var body: some View {
-        let matches = items.filter { searchText.isEmpty || $0.name.localizedStandardContains(searchText) }
+        let matches = groups.map { group in
+            (title: group.title,
+             choices: group.choices.filter { searchText.isEmpty || $0.name.localizedStandardContains(searchText) })
+        }
+        .filter { !$0.choices.isEmpty }
         NavigationStack {
-            List(matches, id: \.id) { item in
-                Toggle(item.name, isOn: Binding(get: { linkedIDs.contains(item.id) }, set: { _ in toggle(item) }))
+            List {
+                ForEach(matches, id: \.title) { group in
+                    Section {
+                        ForEach(group.choices) { choice in
+                            Toggle(isOn: Binding(get: { linkedIDs.contains(choice.id) }, set: { _ in toggle(choice.id) })) {
+                                Text(choice.name).lineLimit(2)
+                            }
+                        }
+                    } header: {
+                        if groups.count > 1 { Text(group.title) }
+                    }
+                }
             }
             .overlay {
-                if items.isEmpty {
-                    EmptyHint(icon: "link", title: "No \(Item.kind.lowercased())s yet",
+                if groups.allSatisfy(\.choices.isEmpty) {
+                    let kinds = groups.map { $0.title.lowercased() }.formatted(.list(type: .or))
+                    EmptyHint(icon: "link", title: "No \(kinds) yet",
                               message: "Add one first, then come back to choose it here.")
                 } else if matches.isEmpty {
                     ContentUnavailableView.search(text: searchText)
                 }
             }
             .searchable(text: $searchText)
-            .navigationTitle("Choose \(Item.kind)s")
+            .navigationTitle(title)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
@@ -165,17 +278,17 @@ private struct LinkChecklist<Item: LibraryRecord>: View {
 
 extension View {
     /// Archive and Delete when a row is long-pressed or right-clicked.
-    func recordMenu<Record: LibraryRecord>(for record: Record) -> some View {
+    func recordMenu<Record: KeptRecord>(for record: Record) -> some View {
         modifier(RecordRowMenu(record: record))
     }
 
     /// Archive and Delete in the toolbar of the record's own screen.
-    func recordActions<Record: LibraryRecord>(for record: Record) -> some View {
+    func recordActions<Record: KeptRecord>(for record: Record) -> some View {
         modifier(RecordScreenMenu(record: record))
     }
 }
 
-private struct RecordRowMenu<Record: LibraryRecord>: ViewModifier {
+private struct RecordRowMenu<Record: KeptRecord>: ViewModifier {
     let record: Record
     @State private var isConfirming = false
 
@@ -186,7 +299,7 @@ private struct RecordRowMenu<Record: LibraryRecord>: ViewModifier {
     }
 }
 
-private struct RecordScreenMenu<Record: LibraryRecord>: ViewModifier {
+private struct RecordScreenMenu<Record: KeptRecord>: ViewModifier {
     let record: Record
     @State private var isConfirming = false
     @Environment(\.modelContext) private var modelContext
@@ -199,6 +312,18 @@ private struct RecordScreenMenu<Record: LibraryRecord>: ViewModifier {
                     RecordActions(record: record, isConfirming: $isConfirming)
                 }
             }
+            .safeAreaInset(edge: .top) {
+                if record.isArchived {
+                    HStack {
+                        Text("This \(Record.kind.lowercased()) is archived")
+                        Spacer()
+                        ArchiveButton(record: record).labelStyle(.titleOnly).padding(.trailing, 8)
+                    }
+                    .buttonStyle(.borderless)
+                    .barFrame()
+                    .padding(.vertical, 8)
+                }
+            }
             .modifier(DeleteConfirmation(record: record, isConfirming: $isConfirming) { router.close() })
             .onDisappear {
                 if modelContext.hasChanges { try? modelContext.save() }
@@ -206,29 +331,36 @@ private struct RecordScreenMenu<Record: LibraryRecord>: ViewModifier {
     }
 }
 
-private struct RecordActions<Record: LibraryRecord>: View {
+private struct RecordActions<Record: KeptRecord>: View {
     let record: Record
     @Binding var isConfirming: Bool
-    @Environment(\.modelContext) private var modelContext
 
     var body: some View {
-        Button(record.isArchived ? "Restore" : "Archive", systemImage: "archivebox") {
-            modelContext.performUndoable("\(record.isArchived ? "Restore" : "Archive") \(Record.kind)") {
-                record.isArchived.toggle()
-            }
-        }
+        ArchiveButton(record: record)
         Button("Delete…", systemImage: "trash", role: .destructive) { isConfirming = true }
     }
 }
 
-private struct DeleteConfirmation<Record: LibraryRecord>: ViewModifier {
+private struct ArchiveButton<Record: KeptRecord>: View {
+    let record: Record
+    @Environment(\.modelContext) private var modelContext
+
+    var body: some View {
+        let action = record.isArchived ? "Restore" : "Archive"
+        Button(action, systemImage: "archivebox") {
+            modelContext.performUndoable("\(action) \(Record.kind)") { record.isArchived.toggle() }
+        }
+    }
+}
+
+private struct DeleteConfirmation<Record: KeptRecord>: ViewModifier {
     let record: Record
     @Binding var isConfirming: Bool
     var beforeDeleting: () -> Void = {}
     @Environment(\.modelContext) private var modelContext
 
     func body(content: Content) -> some View {
-        content.alert("Delete “\(record.name)”?", isPresented: $isConfirming) {
+        content.alert("Delete “\(record.displayName)”?", isPresented: $isConfirming) {
             Button("Delete \(Record.kind)", role: .destructive) {
                 beforeDeleting()
                 modelContext.performUndoable("Delete \(Record.kind)") { modelContext.delete(record) }
