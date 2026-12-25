@@ -1,38 +1,73 @@
 # Quill overhaul plan
 
-Quill helps a GM run the table and hand notes, details and secrets to chosen players, who read them on any device with a browser.
+Quill helps a table follow its campaign: the calendar, the major events and threads, progress tracks that keep the group moving, and handouts from the GM. The GM banks ideas as they come and turns them into those things when they're ready.
 
-Draft, 24 December 2026.
+Draft, 25 December 2026. This version reorganises the app around that description.
 
 ## Decisions so far
 
 | Question | Decision | What follows |
 |---|---|---|
+| What does the table follow? | Calendar, events and threads, progress tracks, handouts | These are the only things players can be shown, apart from their own stats. |
+| Where does the GM's material live? | In one bank of notes | Writing an idea down never asks what kind of thing it is. |
+| How much does Quill know about characters? | Whatever stats the GM chooses, down to none | Custom sheets and formulas go. |
 | What do players do? | Read only | Data flows one way, so there are no edit conflicts to resolve. |
 | How do players join? | Browser page served by the GM's device | The native player mode and MultipeerConnectivity code go away. |
-| Which games? | D&D, Wildsea, Daggerheart, 7th Sea, Call of Cthulhu, Cortex Prime and others | Each game is a template file, with no game rules in the code. |
-| What is the main screen for? | Running the table | Prep moves to a second space. |
-| What does the GM run it on? | iPad or Mac | The iPhone version of the app goes away. Players on iPhones use the browser page. |
-| Do players need notes between sessions? | Yes, with a way to save them | The player page gets a Save button, and the GM can export the same file. |
+| Which games? | D&D, Wildsea, Daggerheart, 7th Sea, Call of Cthulhu, Cortex Prime and others | Each game is a small starter set, with no game rules in the code. |
+| What is the main screen for? | Running the table | Everything else is a place to prepare for it. |
+| What does the GM run it on? | iPad or Mac | Players on iPhones use the browser page. |
+| What does the iPhone app do? | Holds the bank and nothing else | Ideas caught away from the table reach the iPad or Mac through iCloud. |
+| Do players need notes between sessions? | Yes, with a way to save them | The player page has a Save button, and the GM can send the same file. |
 | Does anyone play remotely? | No, everyone is at the table | No internet server and no logins. |
+
+## Structure
+
+```
+Campaign
+|- Note       the bank: text, picture, tags. Always GM only.
+|
+|- Calendar   months, weekdays and today's date
+|- Event      on a date or a range of dates
+|- Thread     a storyline, open or resolved
+|- Track      segments, a number or dice, on a thread or alone
+|  `- Step    what moved it, and when
+|- Handout    text and a picture, on a thread or event or alone
+|
+|- Player     name, character and private link
+|- Stat       a column the GM chose, with a value for each player
+|- Tag        a name and colour for any note, event, thread or handout
+`- Share history
+```
+
+That is 13 models, down from 23. An event can move several threads, and a note stays linked to whatever was made from it.
+
+The sidebar goes from twelve rows to seven: Table, Bank, Calendar, Threads, Handouts, Players and Settings. Tracks live on the Threads and Table screens. Hosting and the sharing history move to the Table screen.
+
+### Where the July ideas go
+
+| July | Now |
+|---|---|
+| People, places and factions | Notes with a tag. To introduce one to the players, make a handout from it. |
+| Secret sections on a person | A second handout, shared with whoever learns it |
+| Rule references | Notes with a tag, or a handout if players need them |
+| Event types | Tags |
+| Cast of a thread | Notes linked to the thread |
+| Clocks | Tracks. A clock that mixed successes and failures becomes two tracks. |
+| Links typed inside text | Dropped. Threads, events, tracks and handouts link to each other directly. |
 
 ## Parts
 
-Each part can be built and tested alone. The arrows show what each one hands to the next.
-
-```
-G Templates --> H Prep --> A Share model --> C Table server --> D Player page
-                               ^                   ^
-F Trackers --> E Table screen -+     B Player links +
-```
+Each part can be built and tested alone.
 
 ### A. Share model
-The thing a GM reveals is a **share**: a title, some text and an optional image. It can be attached to a person, place, thread or event, or stand alone as a handout.
+Events, threads, tracks and handouts can be shared. Notes can't be, so nothing in the bank can reach a player by accident.
 
-- Everything starts as GM only, including new events and descriptions.
-- Each person or place gets its own visibility, plus a GM notes field that is never sent to players.
+- Everything starts as GM only, including anything made from a note.
 - Sharing records who received it and when.
 - If a visibility setting can't be read, the item is treated as GM only.
+- Tags stay with the GM, because a name like "secret cult" would give something away.
+- A shared track or handout never names a thread the player can't see.
+- The GM chooses whether players can see today's date.
 
 ### B. Player links
 Each player in the roster gets a private link, shown as a QR code. The link identifies the player, so device names are no longer used. Resetting a link cuts off the old one.
@@ -45,8 +80,9 @@ The app serves the page and keeps a live one-way stream open to each player. It 
 One device hosts at a time. A GM can prep on a Mac and run the session from an iPad, with iCloud carrying the campaign between them.
 
 ### D. Player page
-- The newest share sits at the top, followed by everything that player knows, grouped by people, places and so on.
-- Trackers the GM has made public appear here too.
+- The newest share sits at the top, followed by the date and events, threads with their tracks, and handouts.
+- A track shows how far it has come and how far is left, along with anything the GM has shown about what moved it.
+- A player's own stats appear only if the GM turns that on for the campaign.
 - If the connection drops, the page keeps its contents and catches up when it reconnects.
 - Taking a share back removes it from the page, though the player may already have read it.
 
@@ -54,28 +90,32 @@ One device hosts at a time. A GM can prep on a Mac and run the session from an i
 
 - The file holds only what was shared with that player.
 - Taking a share back later doesn't change a file that was already saved.
-- The GM can export the same file for any player and send it by AirDrop or message. This covers absent players, and browsers that object to saving from a plain HTTP page.
+- The GM can send the same file to any player by AirDrop or message. This covers absent players, and browsers that object to saving from a plain HTTP page.
 
-### E. Table screen
-Sharing takes two taps: **Share**, then who receives it. There is no separate push step.
-
+### E. The bank
 ```
-+--------------------------------------------------------------------+
-| Session 12, Day 3 of Harvest     Find       Ana on  Ben on  Cy off |
-+------------------+---------------------------+---------------------+
-| NOW              | READY TO SHARE            | TRACKERS            |
-| The Drowned Inn  | Torn letter       [Share] | Fear         5      |
-| Vex              | Mark on Vex's arm [Share] | Cult ritual  3 of 6 |
-| Innkeeper Mo     | Map of the cellar [Share] | Doom         d6 d8  |
-| + Pin            | + Quick note              | + Tracker           |
-+------------------+---------------------------+---------------------+
-| SHARED  20:14 Torn letter to Ana, Ben    20:02 Inn map to everyone |
-+--------------------------------------------------------------------+
++----------------------------------------------------------------------+
+| BANK   [Not used yet 14]  [Used 32]  [All]               Tags   Find |
+| Write or paste an idea                                         [Add] |
++----------------------------------------------------------------------+
+| Mo the innkeeper owes the cult money      Person           [Make...] |
+| Bell rings under the lake at low tide     Rumour           [Make...] |
+| Festival is three days after the storm    Used: 1 event    [Make...] |
++----------------------------------------------------------------------+
 ```
 
-In iPad portrait or Split View the columns stack, with Ready to share at the top. Quill keeps the screen awake while it is hosting.
+**Getting ideas in.** One box, always a keystroke away from any screen. The first line becomes the title, and tags are optional. A picture can be a note by itself. Pasting a long document offers to split it into separate notes, so a GM can bring in what they already have.
 
-### F. Trackers
+**On an iPhone.** Quill opens straight to the bank of the campaign used last. The GM can write, tag, find and edit notes there. Making and sharing things from them happens on the iPad or Mac.
+
+**Making something from a note.** Make offers Event, Thread, Track or Handout, using the whole note or the part that is selected.
+
+- The new item starts as GM only with a copy of the text, so the GM can trim it before anyone sees it.
+- The note stays in the bank, marked as used and linked to what came of it. One note can lead to several things.
+- A note can also be attached to a thread or event that already exists.
+- Share on a note makes a handout and asks who receives it, in one go. It shows the exact text that will be sent.
+
+### F. Tracks
 One model with three shapes covers the games on the list:
 
 | Shape | Examples |
@@ -84,33 +124,70 @@ One model with three shapes covers the games on the list:
 | Number | Daggerheart Fear, 7th Sea Danger Points |
 | Dice | Cortex Prime Doom pool |
 
-### G. Templates
-A template is a data file that names the kinds of things in a game, their fields and the starting trackers. Adding a game means adding a file. Call of Cthulhu's template leans on clues and handouts, which part A already covers.
+Moving a track takes one tap. The GM can add a few words about what moved it. Those words stay with the GM unless they switch on **Show to players**.
 
-The field lists need checking against your rulebooks. If you plan to publish Quill, the use of game names and text also needs a licence check.
+### G. Players and stats
+The Players screen is a grid, with a row for each player and a column for each stat the GM has chosen. A GM who leaves character sheets to the players has no columns, and sees names, characters and codes.
 
-### H. Prep space
-The existing editors for people, threads, events, the calendar and custom fields live here. The table screen opens them when needed.
+- A stat is a plain number, a number out of a maximum, or a few words. Words cover dice such as d8.
+- Numbers change with one tap, here or on the Table screen.
+- A blank means the stat isn't tracked for that player.
 
-## What happens to the July code
+### H. Table screen
+Sharing takes two taps: **Share**, then who receives it.
+
+```
++----------------------------------------------------------------------+
+| Day 3 of Harvest  [+1 day]    [Quick note]    Ana on  Ben on  Cy off |
++----------------------+----------------------+------------------------+
+| THREADS AND TRACKS   | READY TO SHARE       | PLAYERS     HP    AC   |
+| Who sank the Merrow? | Torn letter  [Share] | Ana         24/31 15   |
+|   The Watch  3/8  +  | Cellar map   [Share] | Ben         12/18 13   |
+| Fear         5  - +  | From the bank...     | Cy          30/30 17   |
++----------------------+----------------------+------------------------+
+| SHARED  20:14 Torn letter to Ana, Ben   20:02 Inn map to everyone    |
++----------------------------------------------------------------------+
+```
+
+In iPad portrait or Split View the columns stack, with Ready to share at the top. The Players column disappears if there are no stats. Quill keeps the screen awake while it is hosting.
+
+### I. Starter sets
+A starter set is a data file that names a game's usual stats, tracks and tags. The GM can change any of it afterwards. Adding a game means adding a file.
+
+| Game | Stats | Tracks |
+|---|---|---|
+| D&D | HP, AC, passive Perception | |
+| Call of Cthulhu | HP, Sanity, Luck | |
+| Daggerheart | HP, Stress, Hope | Fear |
+| 7th Sea | Wounds, Hero Points | Danger Points |
+| Cortex Prime | Stress dice | Doom pool |
+
+Wildsea still needs a list. The others are a first guess and need checking against your rulebooks. If you plan to publish Quill, the use of game names and text also needs a licence check.
+
+## What happens to the code
 
 | Outcome | Code |
 |---|---|
-| Stays | Calendar maths, threads, events, entities, router, most tests |
-| Changes | Visibility defaults, clocks (become trackers), roster, GM screens |
-| Goes | `PushSerializer`, `PayloadV2`, `PushReceiver`, `SessionCoordinator` and `PlayerViews` (about 1,950 lines), plus unused help, hint and sync-status files (467 lines) |
+| Stays | Calendar maths, share history, table server, page design, QR codes, saved notes |
+| Changes | Events, threads, clocks (become tracks), handouts, roster, `PlayerNotes`, sidebar |
+| New | Bank, tags, stats, Table screen |
+| Goes | Entities, custom sheets, formulas, rule references and typed links, along with the old sync, player mode and unused help files. About 4,400 lines, a little over 40% of the app. |
 
-Removing the native player mode also removes four faults from the review: the shared iPhone slot, the stale rows left by each push, the two campaigns with one ID, and joining players getting stuck on the waiting screen.
+Everything that goes stays in the git history at `5dd7f1c`.
 
 ## Order of work
 
-1. **Safe base (done).** Commit the July rewrite and repair the test setup. *Done when the suite runs without crashing.*
+1. **Safe base (done).** *Done when the suite runs without crashing.*
 2. **Share model (A) (done).** *Done when tests show that nothing reaches a player unless it was shared with them.*
-3. **Links, server and player page (B, C, D) (built, not yet tried on phones),** using the VectorLab skills for the page. *Done when an iPhone and an Android phone join by QR code, receive different secrets, catch up after being locked, and save notes that open with Wi-Fi off. Run it once hosted from a Mac and once from an iPad.*
-4. **Remove the old sync, player mode and iPhone version,** then run `/deslopify`. Handouts replace the older image models, so those go too. *Done when the app builds with no unused files.*
-5. **Table screen and trackers (E, F),** applying VectorLab's guidance in SwiftUI. *Done when a GM can run a mock session without opening prep.*
-6. **Templates (G),** starting with D&D and Call of Cthulhu. *Done when a new campaign is ready to use from its first screen.*
-7. **Prep space (H).** *Done when every archived item can be restored and every field can be filled in on an iPad.*
+3. **Links, server and player page (B, C, D) (built, not yet tried on phones).** *Done when an iPhone and an Android phone join by QR code, receive different secrets, catch up after being locked, and save notes that open with Wi-Fi off. Run it once hosted from a Mac and once from an iPad.*
+4. **Reorganise.** Put the new models in place, remove what goes, and fit the existing calendar, thread, track and handout screens and the player page to them. *Done when the app builds with no unused files, and the privacy tests pass on the new models.*
+5. **The bank (E).** *Done when an idea can go from typing to a shared handout without leaving the screen, a pasted document becomes separate notes, and a note written on an iPhone turns up on the iPad.*
+6. **Players and stats (G).** *Done when a GM with no stats and a GM with six both have a screen that suits them.*
+7. **Table screen (H).** *Done when a GM can run a mock session from it alone.*
+8. **Starter sets (I),** beginning with D&D and Call of Cthulhu. *Done when a new campaign is ready to use from its first screen.*
+9. **Clean-up.** Run `/deslopify` and a VectorLab audit over the whole app. *Done when every archived item can be restored and every screen passes.*
+
+Steps 5 to 8 apply VectorLab's guidance in SwiftUI.
 
 ## Tested so far
 
@@ -155,7 +232,9 @@ Syncing the new fields through iCloud, and running the new version on a Mac, are
 ## Assumptions
 
 - The app has never been used, so there is no data to keep. Models can change freely until the first release, which needs a migration plan.
-- D&D is the first template, since Quill was conceived for it. Call of Cthulhu is the contrasting second one, because it leans on handouts more than trackers.
+- D&D is the first starter set, since Quill was conceived for it. Call of Cthulhu is the contrasting second one, because it leans on handouts more than tracks.
+- GMs who don't track stats expect players to keep their own sheets outside Quill, since players only read.
+- Quill can require iOS 18 and macOS 15 or later, which SwiftUI needs to know what part of a note is selected.
 
 ## Sources for the game details
 
