@@ -90,7 +90,7 @@ enum PushSerializer {
                     id: handout.id.uuidString,
                     name: handout.name,
                     text: text(handout.text),
-                    hasImage: handout.imageData != nil,
+                    hasImage: handout.hasImage,
                     modifiedAt: handout.modifiedAt,
                     entityID: visible(handout.entity?.id, in: visibleEntityIDs),
                     threadID: visible(handout.thread?.id, in: visibleThreadIDs),

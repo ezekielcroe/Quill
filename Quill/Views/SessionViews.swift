@@ -1,6 +1,5 @@
 import SwiftUI
 import SwiftData
-import MultipeerConnectivity
 
 // MARK: - Roster
 
@@ -13,11 +12,11 @@ struct RosterView: View {
     var body: some View {
         List {
             Section {
-                ForEach(players, id: \.id) { player in
-                    PlayerRow(player: player)
+                ForEach(campaign.activePlayers) { player in
+                    PlayerRow(player: player, campaign: campaign)
                 }
             } footer: {
-                Text("Players are roster slots with stable identities. Visibility settings reference these slots; devices claim them when they join a session.")
+                Text("Each player has a private link. Their code is on the Session screen while you host.")
             }
         }
         .navigationTitle("Players")
@@ -36,155 +35,44 @@ struct RosterView: View {
             }
         }
         .overlay {
-            if players.isEmpty {
+            if campaign.activePlayers.isEmpty {
                 EmptyHint(icon: "person.3", title: "No players",
-                          message: "Add the people at your table to target visibility per player.")
+                          message: "Add the people at your table, then share notes with each of them.")
             }
         }
-    }
-
-    private var players: [Player] {
-        campaign.allPlayers.filter { !$0.isArchived }.sorted { $0.createdAt < $1.createdAt }
     }
 }
 
 struct PlayerRow: View {
     @Bindable var player: Player
+    let campaign: Campaign
+
     @Environment(\.modelContext) private var modelContext
+    @State private var isConfirmingRemoval = false
 
     var body: some View {
         HStack {
             Circle().fill(Color(hex: player.colorHex)).frame(width: 12, height: 12)
             TextField("Name", text: $player.name)
-            Spacer()
-            if player.claimedPeerKey != nil {
-                Label("Device linked", systemImage: "iphone")
-                    .font(.caption).foregroundStyle(.secondary)
-                    .labelStyle(.titleAndIcon)
-            }
-        }
-        .contextMenu {
-            if player.claimedPeerKey != nil {
-                Button("Unlink Device", systemImage: "iphone.slash") {
-                    modelContext.performUndoable("Unlink Device") {
-                        player.claimedPeerKey = nil
-                    }
+            Menu("More for \(player.name)", systemImage: "ellipsis.circle") {
+                SendNotesButton(campaign: campaign, player: player)
+                Button("Remove Player…", systemImage: "trash", role: .destructive) {
+                    isConfirmingRemoval = true
                 }
             }
-            Button("Remove Player…", systemImage: "trash", role: .destructive) {
+            .labelStyle(.iconOnly)
+            .menuIndicator(.hidden)
+            .fixedSize()
+        }
+        .confirmationDialog("Remove \(player.name)?", isPresented: $isConfirmingRemoval, titleVisibility: .visible) {
+            Button("Remove Player", role: .destructive) {
                 modelContext.performUndoable("Remove Player") {
                     modelContext.delete(player)
                 }
             }
+        } message: {
+            Text("Their link stops working. Notes they have already saved stay with them.")
         }
-    }
-}
-
-// MARK: - Host Session
-
-struct HostSessionView: View {
-    let campaign: Campaign
-
-    @Environment(SessionCoordinator.self) private var session
-    @Environment(\.modelContext) private var modelContext
-    @Environment(Router.self) private var router
-
-    var body: some View {
-        Form {
-            statusSection
-            if session.isHosting {
-                peersSection
-                pushSection
-            }
-            if let error = session.lastError {
-                Section {
-                    Label(error, systemImage: "exclamationmark.triangle")
-                        .foregroundStyle(.red)
-                }
-            }
-        }
-        .formStyle(.grouped)
-        .navigationTitle("Session")
-    }
-
-    private var statusSection: some View {
-        Section {
-            if session.isHosting {
-                Label("Hosting “\(campaign.name)”", systemImage: "antenna.radiowaves.left.and.right")
-                    .foregroundStyle(.green)
-                Button("Stop Hosting", role: .destructive) {
-                    session.stopSession()
-                }
-            } else {
-                Button("Start Hosting", systemImage: "antenna.radiowaves.left.and.right") {
-                    session.startHosting(campaign: campaign, modelContext: modelContext)
-                }
-                Text("Nearby devices can discover and join this session. Nothing is sent until you assign a peer to a roster player.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-        }
-    }
-
-    private var peersSection: some View {
-        Section("Connected Devices") {
-            if session.connectedPeers.isEmpty {
-                Text("Waiting for players to join…")
-                    .foregroundStyle(.secondary)
-            }
-            ForEach(session.connectedPeers, id: \.self) { peer in
-                HStack {
-                    Label(peer.displayName, systemImage: "iphone")
-                    Spacer()
-                    Menu {
-                        ForEach(assignablePlayers, id: \.id) { player in
-                            Button(player.name) {
-                                session.assign(peer: peer, to: player)
-                            }
-                        }
-                        if session.peerAssignments[peer] != nil {
-                            Divider()
-                            Button("Unassign", role: .destructive) {
-                                session.unassign(peer: peer)
-                            }
-                        }
-                    } label: {
-                        if let playerID = session.peerAssignments[peer],
-                           let player = campaign.allPlayers.first(where: { $0.id == playerID }) {
-                            Label(player.name, systemImage: "person.fill.checkmark")
-                        } else {
-                            Label("Assign…", systemImage: "person.fill.questionmark")
-                                .foregroundStyle(.orange)
-                        }
-                    }
-                }
-            }
-            if assignablePlayers.isEmpty {
-                Button("Add players to the roster first") {
-                    router.setRoot(.roster)
-                }
-                .font(.caption)
-            }
-        }
-    }
-
-    private var pushSection: some View {
-        Section {
-            Button("Push to All Players", systemImage: "square.and.arrow.up.on.square") {
-                session.pushToAllPlayers()
-            }
-            .disabled(session.peerAssignments.isEmpty)
-            if let last = session.lastPushDate {
-                LabeledContent("Last push") {
-                    Text(last, format: .relative(presentation: .named))
-                }
-            }
-        } footer: {
-            Text("Each assigned player receives their own payload, filtered to what they may see. Unassigned devices receive nothing.")
-        }
-    }
-
-    private var assignablePlayers: [Player] {
-        campaign.allPlayers.filter { !$0.isArchived }
     }
 }
 

@@ -64,7 +64,7 @@ struct HandoutRow: View {
                 router.navigate(to: .handout(id: handout.id))
             } label: {
                 HStack {
-                    Image(systemName: handout.imageData == nil ? "doc.text" : "photo")
+                    Image(systemName: handout.hasImage ? "photo" : "doc.text")
                         .foregroundStyle(.secondary)
                     VStack(alignment: .leading) {
                         Text(handout.name)
@@ -234,7 +234,7 @@ struct HandoutImageSection: View {
 
     private func setImage(_ data: Data?) {
         modelContext.performUndoable(data == nil ? "Remove Image" : "Add Image") {
-            handout.imageData = data
+            handout.setImage(data)
             handout.touch()
         }
     }

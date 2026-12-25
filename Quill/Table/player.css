@@ -1,0 +1,190 @@
+/* The player page. Used by the live page and by saved copies. */
+:root {
+  --canvas: #f1f2f6;
+  --surface: #ffffff;
+  --text: #1b1c26;
+  --quiet: #5a5d6e;
+  --line: rgb(27 28 38 / 0.12);
+  --accent: #5250c4;
+  --on-accent: #ffffff;
+  --good: #1f7a4d;
+  --bad: #b3362b;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --canvas: #13141a;
+    --surface: #1d1f28;
+    --text: #eceef5;
+    --quiet: #a5a9bb;
+    --line: rgb(236 238 245 / 0.14);
+    --accent: #a3a2f2;
+    --on-accent: #13141a;
+    --good: #5cc492;
+    --bad: #f0897f;
+  }
+}
+
+* { box-sizing: border-box; }
+html { scroll-padding-top: 72px; -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--canvas);
+  color: var(--text);
+  font: 400 1rem/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  overflow-wrap: anywhere;
+}
+h1, h2, h3, h4, p, dl, dd { margin: 0; }
+h1, h2, h3, h4 { font-weight: 600; line-height: 1.2; text-wrap: balance; }
+h1 { font-size: 2.074rem; }
+h2 { font-size: 1.2rem; margin-bottom: 12px; }
+h3 { font-size: 1.44rem; }
+h4 { font-size: 1rem; margin-top: 8px; }
+a { color: var(--accent); text-underline-offset: 3px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+[hidden] { display: none !important; }
+
+/* Status and save */
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 60px;
+  padding: 8px 16px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+#status { color: var(--quiet); font-size: 0.875rem; line-height: 1.5; }
+#status a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 500; }
+.button {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 500;
+  text-decoration: none;
+}
+/* Nothing to save, or nobody to save it from */
+.offline .button, body:not(:has(#latest)) .button { display: none; }
+
+/* Layout */
+main { width: 100%; max-width: 1280px; margin-inline: auto; padding: 24px 16px 48px; }
+header p { margin-top: 4px; color: var(--quiet); }
+nav {
+  display: flex;
+  gap: 8px;
+  margin: 16px -16px 0;
+  padding: 4px 16px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+nav a {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.875rem;
+  font-weight: 500;
+  text-decoration: none;
+}
+.columns, .groups { display: grid; gap: 32px; }
+.columns { margin-top: 24px; }
+.columns > *, .groups > * { min-width: 0; }
+
+/* Surfaces */
+.card, .list, .empty { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
+.list { overflow: hidden; }
+.card { padding: 16px; }
+.empty { margin-top: 24px; padding: 32px 16px; }
+.empty p { max-width: 65ch; margin-top: 8px; color: var(--quiet); }
+summary:focus-visible { outline-offset: -2px; }
+details + details { border-top: 1px solid var(--line); }
+summary {
+  position: relative;
+  min-height: 56px;
+  padding: 12px 40px 12px 16px;
+  cursor: pointer;
+  list-style: none;
+}
+summary::-webkit-details-marker { display: none; }
+summary::after {
+  content: "";
+  position: absolute;
+  top: 22px;
+  right: 18px;
+  width: 8px;
+  height: 8px;
+  border: solid var(--quiet);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+details[open] > summary::after { top: 26px; transform: rotate(225deg); }
+.title { display: block; font-weight: 500; }
+.excerpt {
+  display: block;
+  overflow: hidden;
+  color: var(--quiet);
+  font-size: 0.875rem;
+  line-height: 1.5;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+details[open] .excerpt { display: none; }
+.body { padding: 0 16px 16px; scroll-margin-top: 56px; }
+
+/* Unread: a bar, heavier type and a word, so it never relies on colour */
+.unread > summary { box-shadow: inset 4px 0 0 var(--accent); }
+.unread .title { font-weight: 600; }
+.unread .title::after { content: "New"; margin-left: 8px; color: var(--accent); font-size: 0.75rem; }
+
+/* Entry contents */
+.card > * + *, .body > * + * { margin-top: 12px; }
+.card > h3 + .meta { margin-top: 4px; }
+.meta { color: var(--quiet); font-size: 0.75rem; line-height: 1.4; }
+main > .meta { margin-top: 32px; }
+.detail { color: var(--quiet); font-size: 0.875rem; }
+.text { max-width: 70ch; white-space: pre-line; }
+img { display: block; max-width: 100%; height: auto; border-radius: 8px; }
+dl > div { display: flex; justify-content: space-between; gap: 16px; padding: 8px 0; border-top: 1px solid var(--line); }
+dl > div:first-child { border-top: 0; }
+dt { flex: none; max-width: 40%; color: var(--quiet); }
+dd { min-width: 0; text-align: right; white-space: pre-line; }
+.card > .links, .body > .links { margin-top: 0; font-size: 0.875rem; }
+.links > span { color: var(--quiet); }
+.links a, dd a { display: inline-block; min-width: 44px; padding: 12px 0; }
+dd a { margin: -12px 0; }
+.segments { display: flex; gap: 4px; max-width: 320px; margin-top: 8px; }
+.segments i { flex: 1; height: 12px; border: 1px solid var(--quiet); border-radius: 3px; }
+.segments .success { background: var(--good); border-color: var(--good); }
+.segments .failure {
+  border-color: var(--bad);
+  background: repeating-linear-gradient(135deg, var(--bad) 0 3px, transparent 3px 5px);
+}
+
+@media (min-width: 768px) {
+  main { padding-inline: 32px; }
+  .bar { padding-inline: 32px; }
+  nav { flex-wrap: wrap; margin-inline: 0; padding-inline: 0; }
+  .columns { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
+  .card { padding: 24px; }
+}
+@media (hover: hover) {
+  summary:hover, nav a:hover { background: color-mix(in srgb, var(--accent) 8%, var(--surface)); }
+}
+@media print {
+  nav, .bar { display: none; }
+  body { background: none; }
+}

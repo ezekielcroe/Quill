@@ -68,9 +68,15 @@ final class Handout {
     var modifiedAt: Date = Date()
     var audienceData: Data?
 
-    /// A JPEG made by `ImageImport`, never the original file.
+    /// A JPEG made by `ImageImport`, never the original file. Set it with
+    /// `setImage`, which keeps the size in step.
     @Attribute(.externalStorage)
-    var imageData: Data?
+    private(set) var imageData: Data?
+    /// In pixels, so pages can reserve the space before the picture loads.
+    private(set) var imageWidth: Int = 0
+    private(set) var imageHeight: Int = 0
+
+    var hasImage: Bool { imageWidth > 0 }
 
     var campaign: Campaign?
     var entity: EntityInstance?
@@ -125,6 +131,13 @@ final class Handout {
     }
 
     func touch() { modifiedAt = Date() }
+
+    func setImage(_ jpeg: Data?) {
+        let size = jpeg.flatMap(ImageImport.pixelSize)
+        imageData = size == nil ? nil : jpeg
+        imageWidth = size?.width ?? 0
+        imageHeight = size?.height ?? 0
+    }
 
     init(name: String, text: String = "") {
         self.id = UUID()

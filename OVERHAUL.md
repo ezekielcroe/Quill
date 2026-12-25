@@ -40,7 +40,7 @@ Each player in the roster gets a private link, shown as a QR code. The link iden
 Players scan again at the start of each session, because the GM device's address can change between networks.
 
 ### C. Table server
-The app serves the page and keeps a live one-way stream open to each player. It uses A to decide what a player may see and B to know which player is asking. The per-player filtering in `PushSerializer.swift` is the starting point.
+The app serves the page and keeps a live one-way stream open to each player. It uses A to decide what a player may see and B to know which player is asking. All of the filtering for players happens in `PlayerNotes.swift`, and the page, the saved file and the live updates are built from its result.
 
 One device hosts at a time. A GM can prep on a Mac and run the session from an iPad, with iCloud carrying the campaign between them.
 
@@ -97,8 +97,8 @@ The existing editors for people, threads, events, the calendar and custom fields
 | Outcome | Code |
 |---|---|
 | Stays | Calendar maths, threads, events, entities, router, most tests |
-| Changes | Visibility defaults, `PushSerializer`, clocks (become trackers), roster, GM screens |
-| Goes | `PushReceiver`, `SessionCoordinator` and `PlayerViews` (1,350 lines), plus unused help, hint and sync-status files (467 lines) |
+| Changes | Visibility defaults, clocks (become trackers), roster, GM screens |
+| Goes | `PushSerializer`, `PayloadV2`, `PushReceiver`, `SessionCoordinator` and `PlayerViews` (about 1,950 lines), plus unused help, hint and sync-status files (467 lines) |
 
 Removing the native player mode also removes four faults from the review: the shared iPhone slot, the stale rows left by each push, the two campaigns with one ID, and joining players getting stuck on the waiting screen.
 
@@ -106,7 +106,7 @@ Removing the native player mode also removes four faults from the review: the sh
 
 1. **Safe base (done).** Commit the July rewrite and repair the test setup. *Done when the suite runs without crashing.*
 2. **Share model (A) (done).** *Done when tests show that nothing reaches a player unless it was shared with them.*
-3. **Links, server and player page (B, C, D),** using the VectorLab skills for the page. *Done when an iPhone and an Android phone join by QR code, receive different secrets, catch up after being locked, and save notes that open with Wi-Fi off. Run it once hosted from a Mac and once from an iPad.*
+3. **Links, server and player page (B, C, D) (built, not yet tried on phones),** using the VectorLab skills for the page. *Done when an iPhone and an Android phone join by QR code, receive different secrets, catch up after being locked, and save notes that open with Wi-Fi off. Run it once hosted from a Mac and once from an iPad.*
 4. **Remove the old sync, player mode and iPhone version,** then run `/deslopify`. Handouts replace the older image models, so those go too. *Done when the app builds with no unused files.*
 5. **Table screen and trackers (E, F),** applying VectorLab's guidance in SwiftUI. *Done when a GM can run a mock session without opening prep.*
 6. **Templates (G),** starting with D&D and Call of Cthulhu. *Done when a new campaign is ready to use from its first screen.*
@@ -120,25 +120,35 @@ A small throwaway server and two WebKit pages, all on one Mac:
 - A secret sent to one player did not reach the other.
 - After the server stopped and restarted, the page reconnected and caught up by itself.
 - An unknown link was refused.
-- Quill's current Mac permissions block hosting. Allowing incoming connections fixed it.
+- The July Mac permissions blocked hosting. Step 3 allows incoming connections, which fixed it in this test.
 
-Still to test, all in step 3:
+Step 3 itself, checked by 16 automated tests (some over an actual connection), in a browser at phone and desktop widths, and by hand on an iPad simulator:
 
-- Phones over Wi-Fi, including Android browsers.
-- Hosting from an iPad, and whether Quill keeps serving in Split View beside a rulebook.
-- Saving from the page in Chrome on Android, which has [tightened its rules on insecure downloads](https://blog.chromium.org/2020/02/protecting-users-from-insecure.html).
+- Two players received different pages, and updates reached open pages without a reload.
+- Links that were reset, unknown or belonged to an archived player were refused. An open page with a reset link says so.
+- Text containing code stays text, on the page and in the saved file.
+- The saved file needs no network or scripts, and its links open the entry they name.
+- When the GM leaves Quill on an iPad, pages keep updating for about 30 seconds. After that they say they are waiting, and they reconnect when Quill returns.
+- With several networks on one device, the code uses Wi-Fi unless the GM picks another.
+
+Still to test with your own devices, to finish step 3:
+
+- An iPhone and an Android phone joining over Wi-Fi, being locked for a while, and catching up.
+- Saving from the page in Safari and in Chrome on Android, which has [tightened its rules on insecure downloads](https://blog.chromium.org/2020/02/protecting-users-from-insecure.html). If a browser refuses, the GM can send the file with Send Notes.
+- Hosting from a Mac. The build has the permission it needs, but nobody has hosted from it yet.
+- Hosting from a physical iPad, including Split View beside a rulebook.
 
 The share model, checked by 60 automated tests and by hand on an iPad simulator:
 
 - New items of every kind stay with the GM, and so does anything whose visibility setting is damaged.
 - Imported pictures are shrunk to 2048 pixels and lose their location data.
 
-Handouts have no player screen until step 3. Syncing the new fields through iCloud, and running the new version on a Mac, are untested.
+Syncing the new fields through iCloud, and running the new version on a Mac, are untested.
 
 ## Limits of a page served by the GM
 
 - Players must be on the same network. Guest Wi-Fi that keeps devices apart will block it, in which case a phone hotspot is the fallback.
-- On an iPad, Quill has to stay on screen, because [the system cuts the connection when an app is suspended](https://developer.apple.com/forums/thread/802375). If the GM switches away, player pages keep their contents and catch up when Quill returns. A Mac only has to stay awake.
+- On an iPad, Quill has to stay on screen, because [the system cuts the connection when an app is suspended](https://developer.apple.com/forums/thread/802375). If the GM switches away for more than about 30 seconds, player pages keep their contents and catch up when Quill returns. A Mac only has to stay awake.
 - Players can't open their page once the GM closes Quill, so they rely on saved notes between sessions.
 - The page uses plain HTTP, so someone on the same network with the right tools could read it.
 

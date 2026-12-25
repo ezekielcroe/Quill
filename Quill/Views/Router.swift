@@ -70,7 +70,7 @@ enum Destination: Hashable, Identifiable {
         case .schema, .traitGroup, .entityType: "list.bullet.rectangle"
         case .mechanics: "dice"
         case .handouts, .handout: "doc.text.image"
-        case .roster: "person.3"
+        case .roster: "person.2"
         case .session: "antenna.radiowaves.left.and.right"
         case .shareHistory: "clock.arrow.circlepath"
         case .settings: "gearshape"

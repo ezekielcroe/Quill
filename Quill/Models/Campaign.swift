@@ -78,6 +78,10 @@ final class Campaign {
     var allClocks: [ProgressClock] { clocks ?? [] }
     var allEventTypes: [EventType] { eventTypes ?? [] }
     var allPlayers: [Player] { players ?? [] }
+    /// The current roster, in the order the GM added people.
+    var activePlayers: [Player] {
+        allPlayers.filter { !$0.isArchived }.sorted { $0.createdAt < $1.createdAt }
+    }
     var allMechanics: [ResolutionMechanic] { resolutionMechanics ?? [] }
     var allImageAssets: [ImageAsset] { imageAssets ?? [] }
     var allHandouts: [Handout] { handouts ?? [] }
@@ -120,13 +124,27 @@ final class Player {
     /// used to auto-resolve reconnects. Nil until first claim.
     var claimedPeerKey: String?
 
+    /// The secret part of this player's link to the table page. Whoever has
+    /// it reads the page as this player, so it never appears in anything
+    /// sent to someone else.
+    var linkToken: String = ""
+
     var campaign: Campaign?
+
+    /// Gives the player a new link. The old one stops working at once.
+    func resetLink() { linkToken = Self.newLinkToken() }
+
+    /// 128 random bits, too many to guess.
+    private static func newLinkToken() -> String {
+        (0..<4).map { _ in String(format: "%08x", UInt32.random(in: .min ... .max)) }.joined()
+    }
 
     init(name: String, colorHex: String = "#3B82F6") {
         self.id = UUID()
         self.name = name
         self.colorHex = colorHex
         self.createdAt = Date()
+        self.linkToken = Self.newLinkToken()
     }
 }
 

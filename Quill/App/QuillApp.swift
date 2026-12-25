@@ -3,14 +3,17 @@ import SwiftData
 
 // MARK: - App Entry
 
-/// Owns the two app-scoped objects: the model container (CloudKit-backed,
-/// undo-enabled) and the single SessionCoordinator. Views receive both
-/// through the environment and never construct their own — the fix for
-/// sessions dying on navigation.
+/// Owns what lives as long as the app: the model container and the table
+/// host. Views receive them through the environment, so moving between
+/// screens never ends a session.
 @main
 struct QuillApp: App {
     private let container: ModelContainer
     @State private var sessionCoordinator = SessionCoordinator()
+    @State private var tableHost = TableHost()
+    #if os(iOS)
+    @Environment(\.scenePhase) private var scenePhase
+    #endif
 
     init() {
         do {
@@ -24,8 +27,12 @@ struct QuillApp: App {
         WindowGroup {
             RootView()
                 .environment(sessionCoordinator)
+                .environment(tableHost)
         }
         .modelContainer(container)
+        #if os(iOS)
+        .onChange(of: scenePhase) { _, phase in tableHost.appChanged(to: phase) }
+        #endif
         #if os(macOS)
         .commands {
             CommandGroup(replacing: .undoRedo) {
