@@ -60,10 +60,10 @@ final class Note: Archivable, Taggable, Pictured {
     func touch() { modifiedAt = .now }
 
     static func split(_ text: String) -> (title: String, body: String) {
-        let lines = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let lines = text.trimmed
             .split(maxSplits: 1, omittingEmptySubsequences: false, whereSeparator: \.isNewline)
         return (lines.first.map { $0.trimmingCharacters(in: .whitespaces) } ?? "",
-                lines.count > 1 ? lines[1].trimmingCharacters(in: .whitespacesAndNewlines) : "")
+                lines.count > 1 ? lines[1].trimmed : "")
     }
 
     init(text: String = "") {

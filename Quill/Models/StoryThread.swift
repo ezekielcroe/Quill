@@ -24,6 +24,8 @@ final class StoryThread: Shareable, Taggable {
     @Relationship(inverse: \Handout.thread)
     var handouts: [Handout]?
 
+    var activeTracks: [Track] { (tracks ?? []).active }
+
     init(name: String, text: String = "") {
         self.id = UUID()
         self.name = name

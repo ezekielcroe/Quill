@@ -11,7 +11,7 @@ enum ShareService {
             item.audience = audience
             item.touch()
 
-            let roster = Set(campaign.activePlayers.map(\.id))
+            let roster = campaign.roster
             if let gained = audience.gained(since: previous, roster: roster) {
                 add(ShareRecord(item: item, audience: gained, isTakenBack: false), to: campaign, context: context)
             }

@@ -88,52 +88,6 @@ extension View {
     }
 }
 
-// MARK: - Naming
-
-/// Asks for a name, which is all a new thing needs.
-struct NameSheet: View {
-    let title: String
-    let onCreate: (String) -> Void
-
-    @Environment(\.dismiss) private var dismiss
-    @State private var name = ""
-    @FocusState private var isFocused: Bool
-
-    private var trimmed: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                TextField("Name", text: $name)
-                    .focused($isFocused)
-                    .onSubmit(create)
-            }
-            .formStyle(.grouped)
-            .navigationTitle(title)
-            .onAppear { isFocused = true }
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Add", action: create).disabled(trimmed.isEmpty)
-                }
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                }
-            }
-        }
-        #if os(iOS)
-        .presentationDetents([.medium])
-        #else
-        .frame(minWidth: 340, minHeight: 160)
-        #endif
-    }
-
-    private func create() {
-        guard !trimmed.isEmpty else { return }
-        dismiss()
-        onCreate(trimmed)
-    }
-}
-
 // MARK: - Saying what happened
 
 /// A line about what was just done, with the way to it.

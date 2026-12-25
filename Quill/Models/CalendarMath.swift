@@ -15,16 +15,8 @@ struct WeekDay: Codable, Identifiable, Hashable, Sendable {
     var sortOrder: Int
 }
 
-struct CalendarCycle: Codable, Identifiable, Hashable, Sendable {
-    var id: UUID = UUID()
-    var name: String
-    var period: Int
-    var phases: [String]
-}
-
-/// Human-readable coordinates derived from an epoch day. Never stored —
-/// events and the current date persist absolute epoch days, so editing the
-/// calendar structure re-derives display without corrupting stored dates.
+/// The year, month and day of an epoch day. Never stored: events and the
+/// current date keep epoch days, so editing the calendar can't damage them.
 struct CalendarComponents: Hashable, Sendable {
     var year: Int
     var monthIndex: Int   // 0-based, in sortOrder
@@ -33,11 +25,9 @@ struct CalendarComponents: Hashable, Sendable {
 
 // MARK: - Calendar Math
 
-/// Pure conversion engine between absolute epoch days and calendar
-/// components. Epoch day 0 = day 1 of month 0 of `startingYear`.
-/// All arithmetic uses floored division/modulo so days before the epoch
-/// (negative epoch days) resolve correctly — this replaces the old
-/// `dayOffset` whose sign-preserving `%` misaligned the weekday grid.
+/// Turns epoch days into dates and back. Epoch day 0 is the first day of
+/// `startingYear`. Division always rounds down, so that days before then,
+/// which are negative, land on the right date and weekday.
 struct CalendarMath: Sendable {
     let months: [CalendarMonth]     // pre-sorted by sortOrder
     let weekDays: [WeekDay]         // pre-sorted by sortOrder
@@ -97,15 +87,6 @@ struct CalendarMath: Sendable {
     func weekdayName(forEpochDay epochDay: Int) -> String? {
         guard let index = weekdayIndex(forEpochDay: epochDay) else { return nil }
         return weekDays[index].name
-    }
-
-    /// Phase of a cycle (lunar, seasonal) on a given day, if the cycle has phases.
-    func phase(of cycle: CalendarCycle, forEpochDay epochDay: Int) -> String? {
-        guard cycle.period > 0, !cycle.phases.isEmpty else { return nil }
-        let positionInCycle = Self.positiveMod(epochDay, cycle.period)
-        let phaseLength = max(cycle.period / cycle.phases.count, 1)
-        let phaseIndex = min(positionInCycle / phaseLength, cycle.phases.count - 1)
-        return cycle.phases[phaseIndex]
     }
 
     // MARK: Display

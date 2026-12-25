@@ -61,25 +61,34 @@ struct HandoutRow: View {
             Button {
                 router.open(.handout(handout.id))
             } label: {
-                HStack(spacing: 12) {
-                    Image(systemName: handout.hasImage ? "photo" : "doc.text")
-                        .foregroundStyle(.secondary)
-                        .frame(width: 24)
-                        .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(handout.name)
-                        if showsOwner, let owner = handout.owner {
-                            Text(owner.name).font(.subheadline).foregroundStyle(.secondary)
-                        }
-                        if handout.tags?.isEmpty == false { TagNames(tags: handout.tags ?? []) }
-                    }
-                    if handout.isArchived { Text("Archived").font(.subheadline).foregroundStyle(.secondary) }
-                }
+                HandoutLabel(handout: handout, showsOwner: showsOwner)
             }
             .buttonStyle(.row)
             ShareMenu(item: handout, campaign: campaign)
         }
         .recordMenu(for: handout)
+    }
+}
+
+struct HandoutLabel: View {
+    let handout: Handout
+    let showsOwner: Bool
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: handout.hasImage ? "photo" : "doc.text")
+                .foregroundStyle(.secondary)
+                .frame(width: 24)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(handout.name)
+                if showsOwner, let owner = handout.owner {
+                    Text(owner.name).font(.subheadline).foregroundStyle(.secondary)
+                }
+                if handout.tags?.isEmpty == false { TagNames(tags: handout.tags ?? []) }
+            }
+            if handout.isArchived { ArchivedLabel() }
+        }
     }
 }
 
@@ -177,15 +186,9 @@ struct AttachHandoutSheet: View {
             }
             .searchable(text: $searchText)
             .navigationTitle("Attach Handout")
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                }
-            }
+            .cancelButton()
         }
-        #if os(macOS)
-        .frame(minWidth: 380, minHeight: 400)
-        #endif
+        .sheetSize(width: 380, height: 400)
     }
 
     private func matches<Item: Shareable>(_ items: [Item]) -> [Item] {

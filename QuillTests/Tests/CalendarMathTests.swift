@@ -85,16 +85,6 @@ struct CalendarMathTests {
         #expect(after == (before + 1) % 7)
     }
 
-    @Test func cyclePhases() {
-        let math = gregorian
-        let moon = CalendarCycle(name: "Moon", period: 8, phases: ["New", "Waxing", "Full", "Waning"])
-        #expect(math.phase(of: moon, forEpochDay: 0) == "New")
-        #expect(math.phase(of: moon, forEpochDay: 2) == "Waxing")
-        #expect(math.phase(of: moon, forEpochDay: 7) == "Waning")
-        #expect(math.phase(of: moon, forEpochDay: 8) == "New")
-        #expect(math.phase(of: moon, forEpochDay: -1) == "Waning")
-    }
-
     @Test func emptyStructureIsSafe() {
         let math = CalendarMath(months: [], weekDays: [], startingYear: 1)
         #expect(!math.isValid)

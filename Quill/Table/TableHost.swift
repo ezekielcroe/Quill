@@ -153,7 +153,7 @@ final class TableHost {
     }
 
     private func player(for token: String) -> Player? {
-        openCampaign?.allPlayers.first { !$0.isArchived && !$0.linkToken.isEmpty && $0.linkToken == token }
+        openCampaign?.orderedPlayers.first { !$0.linkToken.isEmpty && $0.linkToken == token }
     }
 
     // MARK: Live updates

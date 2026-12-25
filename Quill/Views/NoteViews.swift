@@ -142,15 +142,9 @@ struct ShareNoteSheet: View {
                 dismiss()
                 onShare($0)
             }
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                }
-            }
+            .cancelButton()
         }
-        #if os(macOS)
-        .frame(minWidth: 460, minHeight: 480)
-        #endif
+        .sheetSize(width: 460, height: 480)
     }
 }
 
@@ -197,15 +191,9 @@ struct ShareFromBankSheet: View {
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                }
-            }
+            .cancelButton()
         }
-        #if os(macOS)
-        .frame(minWidth: 460, minHeight: 480)
-        #endif
+        .sheetSize(width: 460, height: 480)
     }
 }
 

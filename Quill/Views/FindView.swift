@@ -42,15 +42,9 @@ struct FindView: View {
             }
             .searchable(text: $query, isPresented: $isSearching, prompt: "Search this campaign")
             .navigationTitle("Find")
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                }
-            }
+            .cancelButton()
         }
-        #if os(macOS)
-        .frame(minWidth: 420, minHeight: 360)
-        #endif
+        .sheetSize(width: 420, height: 360)
     }
 
     private var matches: [Match] {

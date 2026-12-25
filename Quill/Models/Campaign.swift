@@ -42,12 +42,10 @@ final class Campaign {
     var allThreads: [StoryThread] { threads ?? [] }
     var allTracks: [Track] { tracks ?? [] }
     var allHandouts: [Handout] { handouts ?? [] }
-    var allPlayers: [Player] { players ?? [] }
 
-    /// The current roster, in the order the GM added people.
-    var activePlayers: [Player] {
-        allPlayers.filter { !$0.isArchived }.sorted { $0.createdAt < $1.createdAt }
-    }
+    /// In the order the GM added them.
+    var orderedPlayers: [Player] { (players ?? []).sorted { $0.createdAt < $1.createdAt } }
+    var roster: Set<UUID> { Set((players ?? []).map(\.id)) }
 
     var sortedTags: [Tag] {
         (tags ?? []).sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }

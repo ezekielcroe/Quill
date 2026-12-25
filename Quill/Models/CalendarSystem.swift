@@ -12,7 +12,6 @@ final class CalendarSystem {
 
     var monthsData: Data?
     var weekDaysData: Data?
-    var cyclesData: Data?
 
     /// The campaign's current date as an absolute epoch day.
     var currentEpochDay: Int = 0
@@ -32,11 +31,6 @@ final class CalendarSystem {
     var weekDays: [WeekDay] {
         get { (weekDaysData.flatMap { try? JSONDecoder().decode([WeekDay].self, from: $0) }) ?? [] }
         set { weekDaysData = try? JSONEncoder().encode(newValue) }
-    }
-
-    var cycles: [CalendarCycle] {
-        get { (cyclesData.flatMap { try? JSONDecoder().decode([CalendarCycle].self, from: $0) }) ?? [] }
-        set { cyclesData = try? JSONEncoder().encode(newValue) }
     }
 
     /// The conversion engine for this structure. Cheap to construct.

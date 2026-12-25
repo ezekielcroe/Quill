@@ -9,7 +9,7 @@ enum StatEntry: Equatable {
 
     /// Nil when nothing was typed, which means the stat isn't tracked.
     init?(_ typed: String) {
-        let text = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        let text = typed.trimmed
         guard !text.isEmpty else { return nil }
         let parts = text.split(separator: "/", omittingEmptySubsequences: false).map { Self.number(String($0)) }
         if parts.count == 1, let number = parts[0] {
@@ -62,7 +62,7 @@ enum StatEntry: Equatable {
         guard case .number(let number, maximum: nil) = new, let old, case .number(let current, let maximum) = old else {
             return new
         }
-        let sign = typed.trimmingCharacters(in: .whitespacesAndNewlines).first
+        let sign = typed.trimmed.first
         // Below zero, a minus sign is part of the number.
         if sign == "+" || (sign.map(minusSigns.contains) == true && current >= 0) {
             return old.moved(by: number) ?? old

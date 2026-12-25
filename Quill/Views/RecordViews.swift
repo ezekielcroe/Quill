@@ -202,6 +202,10 @@ struct RowChevron: View {
     }
 }
 
+struct ArchivedLabel: View {
+    var body: some View { Text("Archived").font(.subheadline).foregroundStyle(.secondary) }
+}
+
 /// Things that can be linked, under one heading.
 struct LinkGroup: Identifiable {
     struct Choice: Identifiable {
@@ -268,9 +272,7 @@ struct LinkChecklist: View {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
         }
-        #if os(macOS)
-        .frame(minWidth: 380, minHeight: 400)
-        #endif
+        .sheetSize(width: 380, height: 400)
     }
 }
 

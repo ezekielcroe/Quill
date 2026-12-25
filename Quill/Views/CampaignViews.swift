@@ -49,7 +49,7 @@ private struct CampaignRow: View {
                         .font(.subheadline).foregroundStyle(.secondary)
                 }
                 Spacer()
-                Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                RowChevron()
             }
         }
         .buttonStyle(.row)
@@ -68,17 +68,12 @@ struct NewCampaignSheet: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
-    @FocusState private var isNaming: Bool
     @State private var usesEarthCalendar = true
-
-    private var trimmed: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
         NavigationStack {
             Form {
-                TextField("Name", text: $name)
-                    .focused($isNaming)
-                    .onAppear { isNaming = true }
+                NewNameField(name: $name)
                 Picker("Calendar", selection: $usesEarthCalendar) {
                     Text("January to December").tag(true)
                     Text("My own months").tag(false)
@@ -87,22 +82,13 @@ struct NewCampaignSheet: View {
             }
             .formStyle(.grouped)
             .navigationTitle("New Campaign")
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Create", action: create).disabled(trimmed.isEmpty)
-                }
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                }
-            }
+            .sheetButtons("Create", isDisabled: name.trimmed.isEmpty, action: create)
         }
-        #if os(macOS)
-        .frame(minWidth: 420, minHeight: 280)
-        #endif
+        .sheetSize(width: 420, height: 280)
     }
 
     private func create() {
-        let campaign = Campaign(name: trimmed)
+        let campaign = Campaign(name: name.trimmed)
         modelContext.performUndoable("New Campaign") {
             modelContext.insert(campaign)
             campaign.calendarSystem = usesEarthCalendar ? .gregorian() : CalendarSystem()

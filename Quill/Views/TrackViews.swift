@@ -171,7 +171,6 @@ struct NewTrackSheet: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
     @State private var name: String
-    @FocusState private var isNaming: Bool
     @State private var shape = Track.Shape.segments
     @State private var segments = 6
     @State private var maximum = 12
@@ -186,14 +185,10 @@ struct NewTrackSheet: View {
         _name = State(initialValue: excerpt?.name ?? "")
     }
 
-    private var trimmed: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
-
     var body: some View {
         NavigationStack {
             Form {
-                TextField("Name", text: $name)
-                    .focused($isNaming)
-                    .onAppear { isNaming = true }
+                NewNameField(name: $name)
                 Section {
                     Picker("Shape", selection: $shape) {
                         ForEach(Track.Shape.allCases) { Text($0.name).tag($0) }
@@ -214,18 +209,9 @@ struct NewTrackSheet: View {
             }
             .formStyle(.grouped)
             .navigationTitle("New Track")
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Add", action: create).disabled(trimmed.isEmpty)
-                }
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                }
-            }
+            .sheetButtons("Add", isDisabled: name.trimmed.isEmpty, action: create)
         }
-        #if os(macOS)
-        .frame(minWidth: 400, minHeight: 300)
-        #endif
+        .sheetSize(width: 400, height: 300)
     }
 
     private func create() {
@@ -234,7 +220,7 @@ struct NewTrackSheet: View {
         case .number: hasMaximum ? maximum : nil
         case .dice: nil
         }
-        let track = Track(name: trimmed, shape: shape, limit: limit)
+        let track = Track(name: name.trimmed, shape: shape, limit: limit)
         modelContext.performUndoable("Add Track") {
             modelContext.insert(track)
             track.campaign = campaign

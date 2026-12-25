@@ -7,7 +7,6 @@ extension Campaign {
     /// Handouts nobody has yet. Those for something happening today come
     /// first, then whatever the GM worked on last.
     var readyToShare: [Handout] {
-        let roster = Set(activePlayers.map(\.id))
         let today = calendarSystem?.currentEpochDay
         func isForToday(_ handout: Handout) -> Bool { today.map { handout.event?.happens(on: $0) == true } ?? false }
         return allHandouts
@@ -24,7 +23,6 @@ extension Campaign {
 
     /// Everything players can see now, the latest first.
     var sharedNow: [SharedItem] {
-        let roster = Set(activePlayers.map(\.id))
         let dates = Dictionary((shareRecords ?? []).filter { !$0.isTakenBack }.map { ($0.itemID, $0.date) }, uniquingKeysWith: max)
         let items: [any Shareable] = allEvents + allThreads + allTracks + allHandouts
         return items

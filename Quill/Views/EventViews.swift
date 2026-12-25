@@ -11,17 +11,12 @@ struct NewEventSheet: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
-    @FocusState private var isNaming: Bool
     @State private var isDated = true
-
-    private var trimmed: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
         NavigationStack {
             Form {
-                TextField("Name", text: $name)
-                    .focused($isNaming)
-                    .onAppear { isNaming = true }
+                NewNameField(name: $name)
                 if let day, let calendar = campaign.calendarSystem {
                     Toggle(isOn: $isDated) {
                         Text("On the calendar")
@@ -31,24 +26,16 @@ struct NewEventSheet: View {
             }
             .formStyle(.grouped)
             .navigationTitle("New Event")
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Add", action: create).disabled(trimmed.isEmpty)
-                }
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                }
-            }
+            .sheetButtons("Add", isDisabled: name.trimmed.isEmpty, action: create)
         }
         #if os(iOS)
         .presentationDetents([.medium])
-        #else
-        .frame(minWidth: 380, minHeight: 220)
         #endif
+        .sheetSize(width: 380, height: 220)
     }
 
     private func create() {
-        let event = CalendarEvent(name: trimmed, startEpochDay: isDated ? day : nil)
+        let event = CalendarEvent(name: name.trimmed, startEpochDay: isDated ? day : nil)
         modelContext.performUndoable("Add Event") {
             modelContext.insert(event)
             event.campaign = campaign

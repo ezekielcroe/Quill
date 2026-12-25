@@ -177,7 +177,9 @@ private struct DaySection: View {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(calendar.displayString(forEpochDay: day)).font(.headline)
-                    ForEach(details, id: \.self) { Text($0).font(.subheadline).foregroundStyle(.secondary) }
+                    if let weekday = calendar.math.weekdayName(forEpochDay: day) {
+                        Text(weekday).font(.subheadline).foregroundStyle(.secondary)
+                    }
                 }
                 Spacer()
                 if calendar.currentEpochDay == day {
@@ -193,14 +195,6 @@ private struct DaySection: View {
             if events.isEmpty { Text("Nothing on this day").foregroundStyle(.secondary) }
             ForEach(events) { EventRow(event: $0, campaign: campaign) }
         }
-    }
-
-    /// The weekday, and the phase of anything that repeats, such as a moon.
-    private var details: [String] {
-        let phases = calendar.cycles.compactMap { cycle in
-            calendar.math.phase(of: cycle, forEpochDay: day).map { "\(cycle.name): \($0)" }
-        }
-        return [calendar.math.weekdayName(forEpochDay: day)].compactMap { $0 } + phases
     }
 }
 

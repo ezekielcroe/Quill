@@ -18,7 +18,7 @@ enum Bank {
     static func add(_ texts: [String], picture: Data? = nil, tags: [Tag] = [],
                     to campaign: Campaign, context: ModelContext) -> [Note] {
         let kept = texts
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .map(\.trimmed)
             .filter { !$0.isEmpty }
         let contents = kept.isEmpty && picture != nil ? [""] : kept
         guard !contents.isEmpty else { return [] }
@@ -89,7 +89,7 @@ struct Excerpt: Identifiable {
 
     init(of note: Note, selection: String? = nil) {
         let selected = selection.flatMap { $0.contains { !$0.isWhitespace } ? $0 : nil }
-        let source = (selected ?? note.text).trimmingCharacters(in: .whitespacesAndNewlines)
+        let source = (selected ?? note.text).trimmed
         let split = Note.split(source)
         self.note = note
         includesPicture = selected == nil && note.hasImage

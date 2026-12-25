@@ -3,11 +3,10 @@ import SwiftData
 
 /// Someone at the table, with a private link to their own page.
 @Model
-final class Player: Archivable {
+final class Player {
     var id: UUID = UUID()
     var name: String = ""
     var characterName: String = ""
-    var isArchived: Bool = false
     var createdAt: Date = Date()
 
     /// The secret part of this player's link to the table page. Whoever has

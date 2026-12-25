@@ -209,8 +209,10 @@ struct TableTests {
         #expect(try await table.get("/\(ana.linkToken)").status == 200)
         #expect(try await table.get("/\(ana.linkToken)/image/\(letter.id.uuidString)").status == 200)
 
-        ben.isArchived = true
-        #expect(try await table.get("/\(ben.linkToken)").status == 404)
+        let removed = ben.linkToken
+        ben.modelContext?.delete(ben)
+        try campaign.modelContext?.save()
+        #expect(try await table.get("/\(removed)").status == 404)
     }
 
     @Test func openPagesFollowChanges() async throws {

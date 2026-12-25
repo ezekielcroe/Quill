@@ -123,8 +123,6 @@ struct StatsSection: View {
     @State private var name = ""
     @FocusState private var isNaming: Bool
 
-    private var trimmed: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
-
     var body: some View {
         let stats = campaign.orderedStats
         Section {
@@ -138,7 +136,7 @@ struct StatsSection: View {
                     .onSubmit(add)
                 Button("Add Stat", action: add)
                     .buttonStyle(.borderless)
-                    .disabled(trimmed.isEmpty)
+                    .disabled(name.trimmed.isEmpty)
             }
         } header: {
             Text("Stats you track")
@@ -151,8 +149,8 @@ struct StatsSection: View {
 
     /// Keeps the box ready for the next one.
     private func add() {
-        guard !trimmed.isEmpty else { return }
-        modelContext.performUndoable("Add Stat") { _ = campaign.addStat(named: trimmed) }
+        guard !name.trimmed.isEmpty else { return }
+        modelContext.performUndoable("Add Stat") { _ = campaign.addStat(named: name.trimmed) }
         name = ""
         isNaming = true
     }

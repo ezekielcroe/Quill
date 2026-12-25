@@ -149,7 +149,7 @@ private struct NoteRow: View {
                                 .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                         }
                     }
-                    if note.isArchived { Text("Archived").font(.subheadline).foregroundStyle(.secondary) }
+                    if note.isArchived { ArchivedLabel() }
                 }
             }
             .buttonStyle(.row)
@@ -283,9 +283,7 @@ struct NewNoteSheet: View {
                 }
             }
         }
-        #if os(macOS)
-        .frame(minWidth: 460, minHeight: 260)
-        #endif
+        .sheetSize(width: 460, height: 260)
     }
 }
 
@@ -330,22 +328,12 @@ struct SplitSheet: View {
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(chosen.count == 1 ? "Add 1 Note" : "Add \(chosen.count) Notes") {
-                        dismiss()
-                        onAdd(chosen)
-                    }
-                    .disabled(chosen.isEmpty)
-                }
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                }
+            .sheetButtons(chosen.count == 1 ? "Add 1 Note" : "Add \(chosen.count) Notes", isDisabled: chosen.isEmpty) {
+                dismiss()
+                onAdd(chosen)
             }
         }
-        #if os(macOS)
-        .frame(minWidth: 460, minHeight: 480)
-        #endif
+        .sheetSize(width: 460, height: 480)
     }
 }
 

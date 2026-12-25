@@ -13,7 +13,7 @@ struct SessionPanel: View {
         Panel("Session") {
             if host.isHosting(campaign) {
                 hostingRows
-            } else if campaign.activePlayers.isEmpty {
+            } else if campaign.orderedPlayers.isEmpty {
                 Text("Add the people at your table, and each can follow along on a phone.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
@@ -63,7 +63,7 @@ struct SessionPanel: View {
                       systemImage: "wifi.slash")
             }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 136), spacing: 8)], alignment: .leading, spacing: 8) {
-                ForEach(campaign.activePlayers) { player in
+                ForEach(campaign.orderedPlayers) { player in
                     SessionPlayer(player: player, isConnected: host.connectedPlayerIDs.contains(player.id)) {
                         shownPlayer = player
                     }

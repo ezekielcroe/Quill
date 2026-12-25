@@ -10,7 +10,7 @@ struct PlayersView: View {
     @State private var shownPlayer: Player?
 
     var body: some View {
-        let players = campaign.activePlayers
+        let players = campaign.orderedPlayers
         let stats = campaign.orderedStats
         Form {
             if players.isEmpty {

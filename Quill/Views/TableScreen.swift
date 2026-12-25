@@ -28,8 +28,8 @@ struct TableScreen: View {
                 SessionPanel(campaign: campaign).tablePanel(.session)
                 ReadyPanel(campaign: campaign, notice: $notice).tablePanel(.ready)
                 ProgressPanel(campaign: campaign).tablePanel(.progress)
-                if !stats.isEmpty, !campaign.activePlayers.isEmpty {
-                    StatsPanel(players: campaign.activePlayers, stats: stats).tablePanel(.stats)
+                if !stats.isEmpty, !campaign.orderedPlayers.isEmpty {
+                    StatsPanel(players: campaign.orderedPlayers, stats: stats).tablePanel(.stats)
                 }
                 SharedPanel(campaign: campaign).tablePanel(.shared)
             }
@@ -158,24 +158,13 @@ private struct ReadyRow: View {
     var body: some View {
         HStack(spacing: 12) {
             Button { router.open(.handout(handout.id)) } label: {
-                HStack(spacing: 12) {
-                    Image(systemName: handout.hasImage ? "photo" : "doc.text")
-                        .foregroundStyle(.secondary)
-                        .frame(width: 24)
-                        .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(handout.name)
-                        if let owner = handout.owner {
-                            Text(owner.name).font(.subheadline).foregroundStyle(.secondary)
-                        }
-                    }
-                }
+                HandoutLabel(handout: handout, showsOwner: true)
             }
             .buttonStyle(.row)
             Menu("Share") {
                 Button("Party") { share(with: .party) }
-                if !campaign.activePlayers.isEmpty { Divider() }
-                ForEach(campaign.activePlayers) { player in
+                if !campaign.orderedPlayers.isEmpty { Divider() }
+                ForEach(campaign.orderedPlayers) { player in
                     Button(player.name) { share(with: .only([player.id])) }
                 }
             }
@@ -297,7 +286,7 @@ private struct ThreadProgress: View {
                 ShareMenu(item: thread, campaign: campaign, namesAudience: false)
             }
             .recordMenu(for: thread)
-            ForEach((thread.tracks ?? []).active) { TrackRow(track: $0, campaign: campaign, namesAudience: false) }
+            ForEach(thread.activeTracks) { TrackRow(track: $0, campaign: campaign, namesAudience: false) }
         }
     }
 }

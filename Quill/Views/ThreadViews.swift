@@ -90,6 +90,7 @@ struct ThreadRow: View {
     let campaign: Campaign
 
     var body: some View {
+        let tracks = thread.activeTracks
         NavigationLink(value: Destination.thread(thread.id)) {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
@@ -101,15 +102,11 @@ struct ThreadRow: View {
                     if thread.tags?.isEmpty == false { TagNames(tags: thread.tags ?? []) }
                 }
                 Spacer()
-                if thread.isArchived { Text("Archived").font(.subheadline).foregroundStyle(.secondary) }
+                if thread.isArchived { ArchivedLabel() }
                 AudienceLabel(audience: thread.audience, campaign: campaign)
             }
         }
         .recordMenu(for: thread)
-    }
-
-    private var tracks: [Track] {
-        (thread.tracks ?? []).active
     }
 }
 
@@ -129,7 +126,7 @@ struct ThreadDetailView: View {
             }
             RecordTextSection(record: thread)
             Section("Tracks") {
-                ForEach(tracks) { TrackRow(track: $0, campaign: campaign) }
+                ForEach(thread.activeTracks) { TrackRow(track: $0, campaign: campaign) }
                 NewTrackButton(campaign: campaign, thread: thread)
             }
             LinkedRecordsSection(linked: (thread.events ?? []).inOrder,
@@ -140,10 +137,6 @@ struct ThreadDetailView: View {
         }
         .formStyle(.grouped)
         .navigationTitle(thread.name)
-    }
-
-    private var tracks: [Track] {
-        (thread.tracks ?? []).active
     }
 
     private func setResolved(_ isResolved: Bool) {

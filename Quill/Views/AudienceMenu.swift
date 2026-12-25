@@ -40,7 +40,7 @@ struct ShareMenu: View {
         Menu {
             Toggle("GM Only", isOn: choice(.gmOnly, in: audience))
             Toggle("Party", isOn: choice(.party, in: audience))
-            if !campaign.activePlayers.isEmpty { Divider() }
+            if !campaign.orderedPlayers.isEmpty { Divider() }
             PlayerToggles(audience: audience, campaign: campaign)
         } label: {
             AudienceLabel(audience: item.audience, campaign: campaign, showsNames: namesAudience).tapTarget().accessibilityHidden(true)
@@ -62,7 +62,7 @@ struct PlayerToggles: View {
     let campaign: Campaign
 
     var body: some View {
-        ForEach(campaign.activePlayers) { player in
+        ForEach(campaign.orderedPlayers) { player in
             Toggle(player.name, isOn: Binding(get: { chosen.contains(player.id) }, set: { isIncluded in
                 var ids = chosen
                 if isIncluded { ids.insert(player.id) } else { ids.remove(player.id) }
@@ -114,7 +114,7 @@ extension Audience {
         case .gmOnly: return "GM Only"
         case .party: return "Party"
         case .players:
-            let names = campaign.allPlayers.filter { playerIDs.contains($0.id) }.map(\.name).sorted()
+            let names = campaign.orderedPlayers.filter { playerIDs.contains($0.id) }.map(\.name).sorted()
             return names.isEmpty ? "Nobody" : names.formatted(.list(type: .and))
         }
     }

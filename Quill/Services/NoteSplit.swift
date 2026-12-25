@@ -25,7 +25,7 @@ enum NoteSplit: CaseIterable, Identifiable {
             }
         }
         return pieces
-            .map { $0.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines) }
+            .map { $0.joined(separator: "\n").trimmed }
             .filter { !$0.isEmpty }
     }
 
