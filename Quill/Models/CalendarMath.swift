@@ -15,6 +15,22 @@ struct WeekDay: Codable, Identifiable, Hashable, Sendable {
     var sortOrder: Int
 }
 
+/// One more day in one of the months, every few years.
+nonisolated struct LeapYears: Codable, Hashable, Sendable {
+    /// Leap years are those that divide evenly by this.
+    var every: Int = 4
+    var monthID: UUID
+    /// Leaves out years that end in 00, unless they divide by 400. 1900 had
+    /// no leap day, and 2000 did.
+    var skipsCenturies = false
+
+    static let limits = 2...100
+
+    func includes(_ year: Int) -> Bool {
+        year % every == 0 && (!skipsCenturies || year % 100 != 0 || year % 400 == 0)
+    }
+}
+
 /// The year, month and day of an epoch day. Never stored: events and the
 /// current date keep epoch days, so editing the calendar can't damage them.
 struct CalendarComponents: Hashable, Sendable {
@@ -34,17 +50,24 @@ struct CalendarMath: Sendable {
     let startingYear: Int
     /// The weekday that `startingYear` begins on, counted from the first.
     let firstWeekday: Int
+    private let leapYears: LeapYears?
 
-    init(months: [CalendarMonth], weekDays: [WeekDay], startingYear: Int, firstWeekday: Int = 0) {
+    init(months: [CalendarMonth], weekDays: [WeekDay], startingYear: Int, firstWeekday: Int = 0, leapYears: LeapYears? = nil) {
         self.months = months.sorted { $0.sortOrder < $1.sortOrder }
         self.weekDays = weekDays.sorted { $0.sortOrder < $1.sortOrder }
         self.startingYear = startingYear
         self.firstWeekday = firstWeekday
+        // The extra day goes if its month does.
+        self.leapYears = leapYears.flatMap { rule in rule.every > 0 && months.contains { $0.id == rule.monthID } ? rule : nil }
     }
 
+    /// Without a leap day.
     var daysPerYear: Int { max(months.reduce(0) { $0 + $1.dayCount }, 1) }
     var weekLength: Int { weekDays.count }
     var isValid: Bool { !months.isEmpty && months.allSatisfy { $0.dayCount > 0 } }
+
+    /// Keeps a slip of the finger from overflowing the conversion to days.
+    static let yearLimits = -99_999...99_999
 
     // MARK: Floored arithmetic
 
@@ -57,27 +80,75 @@ struct CalendarMath: Sendable {
         ((a % b) + b) % b
     }
 
+    // MARK: Leap years
+
+    /// How long a month is in a given year.
+    func dayCount(ofMonth index: Int, year: Int) -> Int {
+        guard let leapYears, months[index].id == leapYears.monthID, leapYears.includes(year) else { return months[index].dayCount }
+        return months[index].dayCount + 1
+    }
+
+    /// The first leap year from a year on.
+    func nextLeapYear(from year: Int) -> Int? {
+        guard let leapYears else { return nil }
+        // Skipped centuries can leave up to 400 multiples in between.
+        return (year...(year + leapYears.every * 400)).first(where: leapYears.includes)
+    }
+
+    /// Leap days in all the years before one, up to a constant that cancels
+    /// out when two of these are compared.
+    private func leapDays(before year: Int) -> Int {
+        guard let leapYears else { return 0 }
+        func multiples(of number: Int) -> Int { Self.floorDiv(year - 1, number) }
+        func shared(with other: Int) -> Int {
+            var (a, b) = (leapYears.every, other)
+            while b != 0 { (a, b) = (b, a % b) }
+            return leapYears.every / a * other
+        }
+        guard leapYears.skipsCenturies else { return multiples(of: leapYears.every) }
+        return multiples(of: leapYears.every) - multiples(of: shared(with: 100)) + multiples(of: shared(with: 400))
+    }
+
+    private func firstDay(of year: Int) -> Int {
+        (year - startingYear) * daysPerYear + leapDays(before: year) - leapDays(before: startingYear)
+    }
+
+    /// Starts from a guess that ignores leap days. Each step then moves by no
+    /// more years than the days left over must hold, so it never goes too far.
+    private func year(ofEpochDay epochDay: Int) -> Int {
+        var year = startingYear + Self.floorDiv(epochDay, daysPerYear)
+        while true {
+            let first = firstDay(of: year)
+            if epochDay < first {
+                year -= max((first - epochDay) / (daysPerYear + 1), 1)
+            } else if epochDay >= firstDay(of: year + 1) {
+                year += max((epochDay - first) / (daysPerYear + 1), 1)
+            } else {
+                return year
+            }
+        }
+    }
+
     // MARK: Conversions
 
     func components(forEpochDay epochDay: Int) -> CalendarComponents {
         guard isValid else { return CalendarComponents(year: startingYear, monthIndex: 0, day: 1) }
-        let yearOffset = Self.floorDiv(epochDay, daysPerYear)
-        var dayOfYear = epochDay - yearOffset * daysPerYear  // 0 ..< daysPerYear
+        let year = year(ofEpochDay: epochDay)
+        var day = epochDay - firstDay(of: year)
         var monthIndex = 0
-        for (i, month) in months.enumerated() {
-            if dayOfYear < month.dayCount { monthIndex = i; break }
-            dayOfYear -= month.dayCount
-            monthIndex = i
+        while monthIndex < months.count - 1, day >= dayCount(ofMonth: monthIndex, year: year) {
+            day -= dayCount(ofMonth: monthIndex, year: year)
+            monthIndex += 1
         }
-        return CalendarComponents(year: startingYear + yearOffset, monthIndex: monthIndex, day: dayOfYear + 1)
+        return CalendarComponents(year: year, monthIndex: monthIndex, day: day + 1)
     }
 
     func epochDay(for components: CalendarComponents) -> Int {
         guard isValid else { return 0 }
         let clampedMonth = min(max(components.monthIndex, 0), months.count - 1)
-        var days = (components.year - startingYear) * daysPerYear
-        for i in 0..<clampedMonth { days += months[i].dayCount }
-        days += min(max(components.day, 1), months[clampedMonth].dayCount) - 1
+        var days = firstDay(of: components.year)
+        for i in 0..<clampedMonth { days += dayCount(ofMonth: i, year: components.year) }
+        days += min(max(components.day, 1), dayCount(ofMonth: clampedMonth, year: components.year)) - 1
         return days
     }
 

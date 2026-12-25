@@ -23,12 +23,17 @@ final class Stat {
     }
 }
 
-/// One player's value for one stat, as the GM typed it. Without one, or with
-/// an empty one, the stat isn't tracked for that player.
+/// One player's row for one stat, as the GM filled it in. `StatLine` reads and
+/// writes it.
 @Model
 final class StatValue {
     var id: UUID = UUID()
+    /// The value. Without one the stat isn't tracked for that player.
     var text: String = ""
+    var maximum: Int?
+    var minimum: Int?
+    /// For the GM only.
+    var note: String = ""
 
     var stat: Stat?
     var player: Player?
@@ -39,32 +44,55 @@ final class StatValue {
     }
 }
 
-// MARK: - A player's values
+// MARK: - A player's table
 
 extension Player {
-    func entry(for stat: Stat) -> StatEntry? { value(for: stat).flatMap { StatEntry($0.text) } }
+    /// The cells of the columns that are switched on. A limit in a hidden
+    /// column would stop a number for no visible reason.
+    func line(for stat: Stat) -> StatLine {
+        guard let value = value(for: stat) else { return StatLine() }
+        let columns = campaign?.statColumns ?? []
+        return StatLine(entry: StatEntry(value.text),
+                        maximum: columns.contains(.maximum) ? value.maximum : nil,
+                        minimum: columns.contains(.minimum) ? value.minimum : nil,
+                        note: columns.contains(.note) ? value.note : "")
+    }
 
-    /// Nil stops tracking the stat for this player.
-    func setEntry(_ entry: StatEntry?, for stat: Stat) {
-        if let old = value(for: stat) {
-            // Emptied, not deleted, so that Undo can bring it back.
-            old.text = entry?.text ?? ""
-        } else if let entry {
-            let value = StatValue(text: entry.text)
-            modelContext?.insert(value)
-            value.stat = stat
-            value.player = self
-        }
+    /// Leaves what is in hidden columns alone. Typing 24/31 shows the column
+    /// that the 31 belongs in.
+    func setLine(_ line: StatLine, for stat: Stat) {
+        guard line != self.line(for: stat) else { return }
+        if line.maximum != nil { campaign?.statColumns.insert(.maximum) }
+        let columns = campaign?.statColumns ?? []
+        let value = value(for: stat) ?? addValue(for: stat)
+        value.text = line.entry?.text ?? ""
+        if columns.contains(.maximum) { value.maximum = line.maximum }
+        if columns.contains(.minimum) { value.minimum = line.minimum }
+        if columns.contains(.note) { value.note = line.note }
     }
 
     private func value(for stat: Stat) -> StatValue? {
         (statValues ?? []).first { $0.stat?.id == stat.id && !$0.isDeleted }
+    }
+
+    private func addValue(for stat: Stat) -> StatValue {
+        let value = StatValue(text: "")
+        modelContext?.insert(value)
+        value.stat = stat
+        value.player = self
+        return value
     }
 }
 
 // MARK: - A campaign's stats
 
 extension Campaign {
+    /// Which optional columns every player's table has.
+    var statColumns: StatColumns {
+        get { StatColumns(rawValue: statColumnsRaw) }
+        set { statColumnsRaw = newValue.rawValue }
+    }
+
     /// In the GM's order.
     var orderedStats: [Stat] {
         (stats ?? []).sorted { ($0.sortOrder, $0.name) < ($1.sortOrder, $1.name) }

@@ -10,6 +10,8 @@ struct PlayerNotes {
     let playerName: String
     /// The campaign's current date, when the GM shares it.
     let date: String?
+    /// Today's phase of each moon, which goes along with the date.
+    let moons: [String]
     /// This player's own stats, where the GM shows them.
     let stats: [Stat]
     let groups: [Group]
@@ -129,7 +131,8 @@ private struct Builder {
     }
 
     func notes() -> PlayerNotes {
-        let calendar = campaign.calendarSystem
+        // The GM shows or hides today as a whole.
+        let today = campaign.calendarSystem.flatMap { $0.isDateShared ? $0 : nil }
         let groups: [PlayerNotes.Group] = [
             .init(title: "Events", entries: events.map(entry)),
             .init(title: "Threads and tracks", entries: threadsAndTracks),
@@ -138,9 +141,11 @@ private struct Builder {
         return PlayerNotes(
             campaignName: campaign.name,
             playerName: player.name,
-            date: calendar.flatMap { $0.isDateShared ? $0.displayString(forEpochDay: $0.currentEpochDay) : nil },
+            date: today.map { $0.displayString(forEpochDay: $0.currentEpochDay) },
+            moons: today.map { $0.moons.sightings(on: $0.currentEpochDay).map(\.name) } ?? [],
             stats: campaign.orderedStats.filter(\.isShared).compactMap { stat in
-                player.entry(for: stat).map { .init(name: stat.name, value: $0.text) }
+                let line = player.line(for: stat)
+                return line.isTracked ? .init(name: stat.name, value: line.text) : nil
             },
             groups: groups.filter { !$0.entries.isEmpty }
         )

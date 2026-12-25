@@ -14,6 +14,8 @@ struct HeldField<Field: View>: View {
     var isHeld = true
     /// Offers to finish without leaving the field, below it.
     var offersUpdate = false
+    /// Tidies what was typed. Nil brings back the old text.
+    var tidy: (String) -> String? = { $0 }
     let save: (String) -> Void
     @ViewBuilder let field: (Binding<String>) -> Field
 
@@ -57,8 +59,8 @@ struct HeldField<Field: View>: View {
             // Back to the start first, so that the undo step covers it all.
             modelContext.performWithoutUndo { save(original) }
             modelContext.performUndoable(action) { save(typed) }
-        } else if typed != text {
-            modelContext.performUndoable(action) { save(typed) }
+        } else if original == nil, let draft, let tidied = tidy(draft), tidied != text {
+            modelContext.performUndoable(action) { save(tidied) }
         }
         draft = nil
         original = nil
@@ -75,15 +77,64 @@ struct NameField: View {
     let rename: (String) -> Void
 
     var body: some View {
-        HeldField(text: name, action: "Rename \(kind)") { new in
-            if !new.trimmed.isEmpty { rename(new.trimmed) }
-        } field: {
+        HeldField(text: name, action: "Rename \(kind)", tidy: { Self.tidy($0) }, save: rename) {
             TextField(label, text: $0, prompt: Text(name))
+        }
+    }
+
+    static func tidy(_ typed: String) -> String? { typed.trimmed.isEmpty ? nil : typed.trimmed }
+}
+
+/// A number that is stored when the GM leaves the field. The digits on the way
+/// to it are numbers too, and none of them should move a date.
+struct NumberField<Style: ParseableFormatStyle>: View where Style.FormatInput: Comparable, Style.FormatOutput == String {
+    let label: String
+    let number: Style.FormatInput
+    let format: Style
+    let limits: ClosedRange<Style.FormatInput>
+    let width: CGFloat
+    /// For the Undo menu.
+    let action: String
+    let save: (Style.FormatInput) -> Void
+
+    var body: some View {
+        HeldField(text: format.format(number), action: action, tidy: { format.tidy($0, within: limits) }) { tidied in
+            if let new = try? format.parseStrategy.parse(tidied) { save(new) }
+        } field: {
+            TextField(label, text: $0).numberEntry(width: width)
         }
     }
 }
 
+extension ParseableFormatStyle where FormatInput: Comparable, FormatOutput == String {
+    /// A typed number the way this style writes it, or nil if it isn't one.
+    func tidy(_ typed: String, within limits: ClosedRange<FormatInput>) -> String? {
+        (try? parseStrategy.parse(typed.trimmed)).map { format(min(max($0, limits.lowerBound), limits.upperBound)) }
+    }
+}
+
+struct YearField: View {
+    let label: String
+    let year: Int
+    let action: String
+    let save: (Int) -> Void
+
+    static let format = IntegerFormatStyle<Int>.number.grouping(.never)
+
+    var body: some View {
+        NumberField(label: label, number: year, format: Self.format, limits: CalendarMath.yearLimits, width: 64, action: action, save: save)
+    }
+}
+
 extension View {
+    func numberEntry(width: CGFloat) -> some View {
+        multilineTextAlignment(.trailing)
+            .frame(width: width)
+            #if os(iOS)
+            .keyboardType(.numbersAndPunctuation)
+            #endif
+    }
+
     /// Makes a text editor as tall as its text, within limits, so that the
     /// GM sees all of what they are about to share.
     func growsWithText(from minHeight: CGFloat, to maxHeight: CGFloat = 400) -> some View {

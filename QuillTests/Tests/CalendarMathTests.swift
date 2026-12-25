@@ -86,7 +86,7 @@ struct CalendarMathTests {
     }
 
     @Test func theFirstYearCanStartOnAnyWeekday() {
-        let calendar = CalendarSystem.gregorian()
+        let calendar = CalendarPlan.earth(2026)
         // 1 January 2026 and 25 December 2026.
         #expect(calendar.math.weekdayName(forEpochDay: 0) == "Thursday")
         #expect(calendar.math.weekdayName(forEpochDay: 358) == "Friday")

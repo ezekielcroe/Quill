@@ -14,3 +14,13 @@ enum TestStore {
         return container.mainContext
     }
 }
+
+extension CalendarPlan {
+    /// January to December, as a new campaign gets it.
+    static func earth(_ firstYear: Int, hasMoon: Bool = false) -> CalendarSystem {
+        var plan = CalendarPlan()
+        plan.firstYear = firstYear
+        plan.hasMoon = hasMoon
+        return plan.makeCalendar()
+    }
+}

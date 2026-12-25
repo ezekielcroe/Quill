@@ -1,0 +1,12 @@
+{
+  "name": "Call of Cthulhu",
+  "stats": ["HP", "Sanity", "Luck"],
+  "tags": [
+    {"name": "Clue", "color": "orange"},
+    {"name": "Person", "color": "blue"},
+    {"name": "Place", "color": "green"},
+    {"name": "Tome", "color": "purple"},
+    {"name": "Creature", "color": "red"}
+  ],
+  "calendar": {"months": "earth", "firstYear": 1925, "hasMoon": true}
+}

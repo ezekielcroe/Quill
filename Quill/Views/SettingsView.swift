@@ -11,7 +11,7 @@ struct SettingsView: View {
         Form {
             Section("Campaign") {
                 NameField(for: campaign, \.name, kind: "Campaign").fieldLabel("Name")
-                HeldField(text: campaign.campaignDescription, action: "Change Description") { campaign.set(\.campaignDescription, to: $0.trimmed) } field: {
+                HeldField(text: campaign.campaignDescription, action: "Change Description", tidy: \.trimmed) { campaign.set(\.campaignDescription, to: $0) } field: {
                     TextField("Description", text: $0, prompt: Text("Optional"), axis: .vertical)
                 }
                 .fieldLabel("Description")

@@ -1,0 +1,12 @@
+{
+  "name": "D&D",
+  "stats": ["HP", "AC", "Passive Perception"],
+  "tags": [
+    {"name": "Person", "color": "blue"},
+    {"name": "Place", "color": "green"},
+    {"name": "Faction", "color": "purple"},
+    {"name": "Monster", "color": "red"},
+    {"name": "Treasure", "color": "yellow"}
+  ],
+  "calendar": {"months": "even"}
+}

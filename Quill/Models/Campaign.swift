@@ -11,6 +11,7 @@ final class Campaign {
     var createdAt: Date = Date()
     /// When the GM last opened it, which orders the list of campaigns.
     var openedAt: Date = Date()
+    var statColumnsRaw: Int = StatColumns.maximum.rawValue
 
     @Relationship(deleteRule: .cascade, inverse: \Note.campaign)
     var notes: [Note]?

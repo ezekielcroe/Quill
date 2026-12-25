@@ -5,7 +5,7 @@ import SwiftData
 /// see tags, because a name can give something away.
 @Model
 final class Tag {
-    enum Color: String, CaseIterable, Identifiable {
+    enum Color: String, CaseIterable, Identifiable, Decodable {
         case blue, purple, pink, red, orange, yellow, green, gray
         var id: Self { self }
         var name: String { rawValue.capitalized }

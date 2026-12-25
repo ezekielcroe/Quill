@@ -69,32 +69,108 @@ struct NewCampaignSheet: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
-    @State private var usesEarthCalendar = true
+    @State private var starter: StarterSet?
+    @State private var plan = CalendarPlan()
 
     var body: some View {
         NavigationStack {
             Form {
-                NewNameField(name: $name)
-                Picker("Calendar", selection: $usesEarthCalendar) {
-                    Text("January to December").tag(true)
-                    Text("My own months").tag(false)
+                Section {
+                    NewNameField(name: $name)
+                    Picker("Game", selection: $starter) {
+                        Text("Any other game").tag(StarterSet?.none)
+                        ForEach(StarterSet.all) { Text($0.name).tag(Optional($0)) }
+                    }
+                } footer: {
+                    Text(starter?.summary ?? "Starts empty. You can add stats, tracks and tags as you need them.")
                 }
-                .pickerStyle(.inline)
+                CalendarPlanSection(plan: $plan)
             }
             .formStyle(.grouped)
             .navigationTitle("New Campaign")
             .sheetButtons("Create", isDisabled: name.trimmed.isEmpty, action: create)
+            // Each game has its usual calendar, which can still be changed.
+            .onChange(of: starter) { plan = starter?.calendar ?? CalendarPlan() }
         }
-        .sheetSize(width: 420, height: 280)
+        .sheetSize(width: 460, height: 520)
     }
 
     private func create() {
         let campaign = Campaign(name: name.trimmed)
         modelContext.performUndoable("New Campaign") {
             modelContext.insert(campaign)
-            campaign.calendarSystem = usesEarthCalendar ? .gregorian() : CalendarSystem()
+            campaign.calendarSystem = plan.makeCalendar()
+            starter?.fill(campaign)
         }
         dismiss()
         onCreate(campaign)
+    }
+}
+
+private struct CalendarPlanSection: View {
+    @Binding var plan: CalendarPlan
+
+    var body: some View {
+        Section {
+            Picker("Months", selection: months) {
+                Text("January to December").tag(CalendarPlan.Months.earth)
+                Text("My own").tag(CalendarPlan.Months.even)
+            }
+            if plan.months == .even {
+                Stepper("\(plan.monthCount) months", value: $plan.monthCount, in: 1...30)
+                Stepper("\(plan.daysPerMonth) days in a month", value: $plan.daysPerMonth, in: 1...100)
+                Stepper("\(plan.daysPerWeek) days in a week", value: $plan.daysPerWeek, in: 2...14)
+            }
+            PlanYearField(year: $plan.firstYear).fieldLabel("First year")
+            Toggle("Leap years", isOn: $plan.hasLeapYears)
+            if plan.months == .even, plan.hasLeapYears {
+                Stepper("Every \(plan.leapYearEvery) years", value: $plan.leapYearEvery, in: LeapYears.limits)
+            }
+            Toggle("Moon phases", isOn: $plan.hasMoon)
+            if plan.months == .even, plan.hasMoon {
+                Stepper("\(plan.moonCycle) days from new moon to new moon", value: $plan.moonCycle, in: 8...1000)
+            }
+        } header: {
+            Text("Calendar")
+        } footer: {
+            Text(explanation)
+        }
+    }
+
+    private var explanation: String {
+        switch (plan.months, plan.hasLeapYears) {
+        case (.earth, true):
+            "Weekdays match actual dates." + (plan.hasMoon ? " The moon is right to within a day or so." : "")
+        case (.earth, false):
+            "Without leap years, weekdays drift away from actual dates."
+        case (.even, let hasLeapYears):
+            "Name your months and weekdays in Settings, where each month can also have its own length."
+                + (hasLeapYears ? " The leap day is the last day of the year unless you move it." : "")
+        }
+    }
+
+    /// Choosing the other kind brings its usual first year and leap years.
+    private var months: Binding<CalendarPlan.Months> {
+        Binding(get: { plan.months }, set: { plan = CalendarPlan(months: $0) })
+    }
+}
+
+/// The year as it is typed, because Create can be tapped before the GM leaves
+/// the field.
+private struct PlanYearField: View {
+    @Binding var year: Int
+
+    /// What is typed, while it isn't yet the number it stands for.
+    @State private var draft: String?
+
+    var body: some View {
+        TextField("First year", text: Binding(get: { draft ?? YearField.format.format(year) }, set: type))
+            .numberEntry(width: 64)
+    }
+
+    private func type(_ typed: String) {
+        let tidied = YearField.format.tidy(typed, within: CalendarMath.yearLimits)
+        if let tidied, let new = Int(tidied) { year = new }
+        draft = tidied == typed ? nil : typed
     }
 }

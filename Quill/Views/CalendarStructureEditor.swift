@@ -8,13 +8,14 @@ struct CalendarStructureEditor: View {
 
     var body: some View {
         Section {
-            YearField(label: "First year", year: startingYear).fieldLabel("First year")
+            YearField(label: "First year", year: calendar.startingYear, action: "Change First Year", save: calendar.setStartingYear)
+                .fieldLabel("First year")
             if !calendar.weekDays.isEmpty {
                 Picker("First year starts on", selection: firstWeekday) {
                     ForEach(Array(calendar.weekDays.enumerated()), id: \.element.id) { Text($1.name).tag($0) }
                 }
             }
-            HeldField(text: calendar.epochName, action: "Change Era") { calendar.set(\.epochName, to: $0.trimmed) } field: {
+            HeldField(text: calendar.epochName, action: "Change Era", tidy: \.trimmed) { calendar.set(\.epochName, to: $0) } field: {
                 TextField("Era", text: $0, prompt: Text("Such as AD"))
             }
             .fieldLabel("Era")
@@ -24,7 +25,7 @@ struct CalendarStructureEditor: View {
                         NameField(name: month.name, kind: "Month") { name in edit(month) { $0.name = name } }
                         Stepper("\(month.dayCount) days", value: dayCount(of: month), in: 1...100).fixedSize()
                         RemoveButton(name: month.name) {
-                            change("Remove Month") { calendar.months.removeAll { $0.id == month.id } }
+                            change("Remove Month") { calendar.removeMonth(month) }
                         }
                     }
                 }
@@ -47,15 +48,17 @@ struct CalendarStructureEditor: View {
                 Button("Add Weekday", systemImage: "plus") {
                     change("Add Weekday") {
                         let last = calendar.weekDays.last?.sortOrder ?? -1
-                        calendar.weekDays.append(WeekDay(name: "Day \(calendar.weekDays.count + 1)", sortOrder: last + 1))
+                        calendar.weekDays.append(WeekDay(name: WeekDay.numbered(calendar.weekDays.count), sortOrder: last + 1))
                     }
                 }
             }
+            LeapYearRows(calendar: calendar)
         } header: {
             Text("Calendar")
         } footer: {
             Text("If you change this later, events stay the same number of days apart and their dates update to match.")
         }
+        MoonSection(calendar: calendar)
     }
 
     private func change(_ action: String, _ body: () -> Void) {
@@ -76,12 +79,6 @@ struct CalendarStructureEditor: View {
         })
     }
 
-    private var startingYear: Binding<Int> {
-        Binding(get: { calendar.startingYear }, set: { year in
-            change("Change First Year") { calendar.startingYear = year }
-        })
-    }
-
     private var firstWeekday: Binding<Int> {
         Binding(get: { calendar.math.weekdayIndex(forEpochDay: 0) ?? 0 }, set: { index in
             change("Change First Weekday") { calendar.firstWeekday = index }
@@ -89,7 +86,7 @@ struct CalendarStructureEditor: View {
     }
 }
 
-private struct RemoveButton: View {
+struct RemoveButton: View {
     let name: String
     let action: () -> Void
 

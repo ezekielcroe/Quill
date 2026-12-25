@@ -1,0 +1,12 @@
+{
+  "name": "Cortex Prime",
+  "stats": ["Stress"],
+  "tracks": [
+    {"name": "Doom pool", "shape": "dice", "dice": ["d6", "d6"]}
+  ],
+  "tags": [
+    {"name": "Person", "color": "blue"},
+    {"name": "Place", "color": "green"},
+    {"name": "Faction", "color": "purple"}
+  ]
+}

@@ -75,9 +75,7 @@ private struct TodayPanel: View {
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(calendar.displayString(forEpochDay: today)).font(.headline)
-                    if let weekday = calendar.math.weekdayName(forEpochDay: today) {
-                        Text(weekday).font(.subheadline).foregroundStyle(.secondary)
-                    }
+                    DayDetails(day: today, calendar: calendar)
                 }
                 Spacer()
                 StepButton(title: "Go back a day", systemImage: "minus", isEnabled: true) { move(by: -1) }
@@ -111,7 +109,7 @@ private struct TodayPanel: View {
         } accessory: {
             ShownToPlayersToggle(isShown: $calendar.isDateShared)
                 .rowTapTarget()
-                .accessibilityHint("Shows the date on every player's page")
+                .accessibilityHint("Shows the date and the moon on every player's page")
         }
     }
 
@@ -320,6 +318,10 @@ private struct StatsPanel: View {
                         Text(player.characterName).font(.subheadline).foregroundStyle(.secondary)
                     }
                     StatGrid(player: player, stats: stats)
+                    ForEach(stats) { stat in
+                        let note = player.line(for: stat).note
+                        if !note.isEmpty { Text("\(stat.name): \(note)").font(.subheadline).foregroundStyle(.secondary) }
+                    }
                 }
                 .padding(.vertical, 4)
             }

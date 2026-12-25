@@ -86,7 +86,7 @@ enum PlayerPage {
     }
 
     private static func content(_ notes: PlayerNotes, source: (PlayerNotes.Picture) -> String?) -> String {
-        let subtitle = ["Notes for \(notes.playerName)", notes.date].compactMap { $0 }.map { escape($0) }
+        let subtitle = (["Notes for \(notes.playerName)", notes.date].compactMap { $0 } + notes.moons).map { escape($0) }
         let header = "<header><h1>\(escape(notes.campaignName))</h1><p>\(subtitle.joined(separator: "<br>"))</p></header>"
             + stats(notes.stats)
         guard let latest = notes.latest else {

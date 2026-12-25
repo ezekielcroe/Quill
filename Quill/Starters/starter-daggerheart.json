@@ -1,0 +1,14 @@
+{
+  "name": "Daggerheart",
+  "stats": ["HP", "Stress", "Hope"],
+  "tracks": [
+    {"name": "Fear", "shape": "number", "limit": 12}
+  ],
+  "tags": [
+    {"name": "Person", "color": "blue"},
+    {"name": "Place", "color": "green"},
+    {"name": "Faction", "color": "purple"},
+    {"name": "Adversary", "color": "red"}
+  ],
+  "calendar": {"months": "even"}
+}

@@ -22,15 +22,33 @@ struct PlayersView: View {
             } else {
                 Section {
                     ForEach(players) { player in
-                        PlayerRow(player: player, campaign: campaign, stats: stats) { shownPlayer = player }
+                        PlayerRow(player: player, campaign: campaign, hasTable: !stats.isEmpty) { shownPlayer = player }
+                    }
+                } header: {
+                    if !stats.isEmpty {
+                        HStack {
+                            Text("Stats")
+                            Spacer()
+                            StatColumnsMenu(campaign: campaign)
+                        }
                     }
                 } footer: {
                     if !stats.isEmpty {
-                        Text("Type a number, 24/31, d8 or a few words. Typing -7 over a number takes 7 away. An empty box isn't tracked.")
+                        Text("Every table has the same stats. A value can be a number, a die such as d8 or a few words, and typing -7 over a number takes 7 away. Leave it empty if a player doesn't use it. Players see their own value and max for the stats you show them.")
                     }
                 }
             }
-            StatsSection(campaign: campaign)
+            if players.isEmpty || stats.isEmpty {
+                Section {
+                    StatTable(campaign: campaign, player: nil)
+                } header: {
+                    Text("Stats")
+                } footer: {
+                    Text(stats.isEmpty
+                         ? "Add whatever you want to keep an eye on, and each player gets a table for it. If they keep their own sheets, leave this empty."
+                         : "Each player you add gets a table with these stats.")
+                }
+            }
         }
         .formStyle(.grouped)
         .navigationTitle("Players")
@@ -57,7 +75,7 @@ struct PlayersView: View {
 private struct PlayerRow: View {
     let player: Player
     let campaign: Campaign
-    let stats: [Stat]
+    let hasTable: Bool
     let onShowCode: () -> Void
 
     @Environment(\.modelContext) private var modelContext
@@ -69,7 +87,7 @@ private struct PlayerRow: View {
                 VStack(alignment: .leading, spacing: 2) {
                     NameField("Player", for: player, \.name, kind: "Player")
                         .font(.headline)
-                    HeldField(text: player.characterName, action: "Rename Character") { player.set(\.characterName, to: $0.trimmed) } field: {
+                    HeldField(text: player.characterName, action: "Rename Character", tidy: \.trimmed) { player.set(\.characterName, to: $0) } field: {
                         TextField("Character", text: $0, prompt: Text("Add a character"))
                     }
                     .font(.subheadline)
@@ -87,9 +105,9 @@ private struct PlayerRow: View {
                 }
                 .rowMenu()
             }
-            if !stats.isEmpty { StatGrid(player: player, stats: stats) }
+            if hasTable { StatTable(campaign: campaign, player: player) }
         }
-        .padding(.vertical, stats.isEmpty ? 0 : 4)
+        .padding(.vertical, hasTable ? 4 : 0)
         .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
         .alert("Remove \(player.name)?", isPresented: $isConfirming) {
             Button("Remove Player", role: .destructive) {

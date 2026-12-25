@@ -1,7 +1,7 @@
 import Foundation
 import SwiftData
 
-enum Die: Int, CaseIterable, Identifiable {
+nonisolated enum Die: Int, CaseIterable, Identifiable {
     case d4 = 4, d6 = 6, d8 = 8, d10 = 10, d12 = 12
 
     var id: Self { self }
@@ -15,7 +15,7 @@ enum Die: Int, CaseIterable, Identifiable {
 /// back a step can't leave the two out of line.
 @Model
 final class Track: Shareable {
-    enum Shape: String, CaseIterable, Identifiable {
+    enum Shape: String, CaseIterable, Identifiable, Decodable {
         case segments, number, dice
         var id: Self { self }
         /// How large a track can be. More segments than this can't be told

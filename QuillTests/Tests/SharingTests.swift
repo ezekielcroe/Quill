@@ -26,7 +26,7 @@ struct SharingTests {
         context = try TestStore.context()
         campaign = Campaign(name: "Ironvale", description: "secret plot")
         context.insert(campaign)
-        campaign.calendarSystem = .gregorian(startingYear: 1200)
+        campaign.calendarSystem = CalendarPlan.earth(1200)
         campaign.calendarSystem?.currentEpochDay = 4242
 
         ana = Player(name: "Ana")
@@ -144,6 +144,24 @@ struct SharingTests {
         #expect(!page(for: ana).contains(date))
         campaign.calendarSystem?.isDateShared = true
         #expect(page(for: ana).contains(date))
+        #expect(PlayerNotes(campaign: campaign, player: ana).moons.isEmpty)
+    }
+
+    /// The moon goes with the date. A moon's name is the GM's own text.
+    @Test func theMoonIsShownWithTheDate() throws {
+        let calendar = try #require(campaign.calendarSystem)
+        var pale = Moon(name: "Pale", cycle: 28, newMoon: 0), red = Moon(name: "<b>Red", cycle: 12, newMoon: 0)
+        pale.set(.full, on: 4242)
+        red.set(.firstQuarter, on: 4242)
+        calendar.moons = [pale]
+        #expect(!page(for: ana).contains("Full moon"))
+
+        calendar.isDateShared = true
+        #expect(page(for: ana).contains("<br>Full moon</p>"))
+        calendar.moons = [pale, red]
+        #expect(page(for: ana).contains("<br>Pale: Full moon<br>&lt;b&gt;Red: First quarter</p>"))
+        calendar.isDateShared = false
+        for hidden in ["Pale", "Red", "Full moon"] { #expect(!page(for: ana).contains(hidden)) }
     }
 
     @Test func archivedItemsAreNotShown() {

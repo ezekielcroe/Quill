@@ -14,6 +14,8 @@ final class CalendarSystem {
 
     var monthsData: Data?
     var weekDaysData: Data?
+    var leapYearsData: Data?
+    var moonsData: Data?
 
     /// The campaign's current date as an absolute epoch day.
     var currentEpochDay: Int = 0
@@ -35,6 +37,35 @@ final class CalendarSystem {
         set { weekDaysData = try? JSONEncoder().encode(newValue) }
     }
 
+    /// Nil when every year is the same length.
+    var leapYears: LeapYears? {
+        get { leapYearsData.flatMap { try? JSONDecoder().decode(LeapYears.self, from: $0) } }
+        set { leapYearsData = newValue.flatMap { try? JSONEncoder().encode($0) } }
+    }
+
+    var moons: [Moon] {
+        get { (moonsData.flatMap { try? JSONDecoder().decode([Moon].self, from: $0) }) ?? [] }
+        set { moonsData = newValue.isEmpty ? nil : try? JSONEncoder().encode(newValue) }
+    }
+
+    // MARK: Changing the structure
+
+    /// Changes which year the campaign's first day is in. Each date keeps its
+    /// weekday and its moon.
+    func setStartingYear(_ year: Int) {
+        let first = math.epochDay(for: CalendarComponents(year: year, monthIndex: 0, day: 1))
+        firstWeekday = math.weekdayIndex(forEpochDay: first) ?? firstWeekday
+        for index in moons.indices { moons[index].newMoon -= Double(first) }
+        startingYear = year
+    }
+
+    /// Moves the leap day to the last month left, if its own month goes.
+    func removeMonth(_ month: CalendarMonth) {
+        months.removeAll { $0.id == month.id }
+        guard leapYears?.monthID == month.id else { return }
+        if let last = months.last { leapYears?.monthID = last.id } else { leapYears = nil }
+    }
+
     /// Keeps the first year starting on the same weekday, unless it is the
     /// one that goes.
     func removeWeekday(_ day: WeekDay) {
@@ -43,9 +74,32 @@ final class CalendarSystem {
         if index < firstWeekday { firstWeekday -= 1 }
     }
 
+    /// What leap years are like until the GM changes them.
+    var usualLeapYears: LeapYears? {
+        if isEarth { return LeapYears(every: 4, monthID: months[1].id, skipsCenturies: true) }
+        return months.last.map { LeapYears(monthID: $0.id) }
+    }
+
+    /// The Moon as it is on actual dates, or for the GM's own months one that
+    /// is new today.
+    var usualMoon: Moon {
+        var moon = Moon.earth
+        if isEarth {
+            moon.newMoon += Double(math.epochDay(for: CalendarComponents(year: 2000, monthIndex: 0, day: 1)))
+        } else {
+            moon.cycle = 28
+            moon.set(.new, on: currentEpochDay)
+        }
+        if !moons.isEmpty { moon.name = "Moon \(moons.count + 1)" }
+        return moon
+    }
+
+    /// January to December, whatever the GM calls the months.
+    private var isEarth: Bool { months.map(\.dayCount) == CalendarPlan.earthMonths.map(\.dayCount) }
+
     /// The conversion engine for this structure. Cheap to construct.
     var math: CalendarMath {
-        CalendarMath(months: months, weekDays: weekDays, startingYear: startingYear, firstWeekday: firstWeekday)
+        CalendarMath(months: months, weekDays: weekDays, startingYear: startingYear, firstWeekday: firstWeekday, leapYears: leapYears)
     }
 
     func displayString(forEpochDay day: Int) -> String {
@@ -64,23 +118,5 @@ final class CalendarSystem {
         self.id = UUID()
         self.epochName = epochName
         self.startingYear = startingYear
-    }
-
-    // MARK: Presets
-
-    /// January to December, always 365 days. 2026 begins on a Thursday, so
-    /// weekdays are right until the leap day of 2028.
-    static func gregorian(startingYear: Int = 2026) -> CalendarSystem {
-        let cal = CalendarSystem(epochName: "AD", startingYear: startingYear)
-        let monthDefs: [(String, Int)] = [
-            ("January", 31), ("February", 28), ("March", 31), ("April", 30),
-            ("May", 31), ("June", 30), ("July", 31), ("August", 31),
-            ("September", 30), ("October", 31), ("November", 30), ("December", 31),
-        ]
-        cal.months = monthDefs.enumerated().map { CalendarMonth(name: $1.0, dayCount: $1.1, sortOrder: $0) }
-        cal.firstWeekday = 3
-        cal.weekDays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
-            .enumerated().map { WeekDay(name: $1, sortOrder: $0) }
-        return cal
     }
 }

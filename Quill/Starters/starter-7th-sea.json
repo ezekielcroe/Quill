@@ -1,0 +1,15 @@
+{
+  "name": "7th Sea",
+  "stats": ["Wounds", "Hero Points"],
+  "tracks": [
+    {"name": "Danger Points", "shape": "number"}
+  ],
+  "tags": [
+    {"name": "Person", "color": "blue"},
+    {"name": "Place", "color": "green"},
+    {"name": "Faction", "color": "purple"},
+    {"name": "Villain", "color": "red"},
+    {"name": "Ship", "color": "orange"}
+  ],
+  "calendar": {"months": "even"}
+}

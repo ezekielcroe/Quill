@@ -16,7 +16,7 @@ struct TableScreenTests {
         context = try TestStore.context()
         campaign = Campaign(name: "Ironvale")
         context.insert(campaign)
-        campaign.calendarSystem = .gregorian()
+        campaign.calendarSystem = CalendarPlan.earth(2026)
         ana = Player(name: "Ana")
         ben = Player(name: "Ben")
         for player in [ana, ben] { context.insert(player); player.campaign = campaign }

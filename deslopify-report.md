@@ -50,8 +50,8 @@ All the faults in the next section are fixed, with 16 more tests. Three files ar
 
 ## Questions for you
 
-1. **Leap years.** The January to December calendar gives February 28 days every year, so weekdays drift from actual dates after the first leap year. That affects Call of Cthulhu most, where a session may span dates in the 1920s. I can add leap years to that calendar. Do you want them?
-2. **Moon phases.** Do your campaigns use them? The maths is in the git history and would need an editor in Settings.
+1. **Leap years.** Answered and built: an option when creating a calendar, and in Settings.
+2. **Moon phases.** Answered and built: an option when creating a calendar, with an editor in Settings.
 3. **Deleting is final.** The storage Quill uses can't bring a deleted item back. The alerts say so and suggest archiving instead. A 30-day bin is possible but adds work to every list. Is archiving enough?
 4. **Archiving something shared** hides it from players, and restoring it shows it to them again. The archived item says this at the top. Should restoring bring it back as GM Only instead?
 5. **Months can't be reordered.** A GM who forgets one has to add it at the end and rename the ones after its place. Is dragging worth adding?

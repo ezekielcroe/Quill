@@ -22,17 +22,11 @@ struct StatGrid: View {
     }
 }
 
-/// One player's value for one stat. Type over it, or step it with a tap.
-struct StatField: View {
+/// One stat in a box of its own, for a screen where room is short.
+private struct StatField: View {
     let stat: Stat
     let player: Player
 
-    @Environment(\.modelContext) private var modelContext
-    @State private var draft = ""
-    /// The text when typing began, so leaving the box untouched changes nothing.
-    @State private var original = ""
-    @State private var selection: TextSelection?
-    @FocusState private var isTyping: Bool
     #if os(iOS)
     @ScaledMetric private var height: CGFloat = 52
     #else
@@ -40,19 +34,45 @@ struct StatField: View {
     #endif
 
     var body: some View {
-        let entry = player.entry(for: stat)
+        StatValueField(stat: stat, player: player, isInTable: false)
+            .padding(4)
+            .frame(height: height)
+            .overlay { RoundedRectangle(cornerRadius: 12).stroke(.separator) }
+    }
+}
+
+/// One player's value for one stat. Type over it, or step it with a tap.
+struct StatValueField: View {
+    let stat: Stat
+    let player: Player
+    /// A table names the stat and its maximum in other cells.
+    let isInTable: Bool
+
+    @Environment(\.modelContext) private var modelContext
+    @State private var draft = ""
+    /// The text when typing began, so leaving the box untouched changes nothing.
+    @State private var original = ""
+    @State private var selection: TextSelection?
+    @FocusState private var isTyping: Bool
+
+    var body: some View {
+        let line = player.line(for: stat)
+        let hasSteps = line.entry?.hasSteps == true
         HStack(spacing: 0) {
-            if let entry, entry.hasSteps {
-                StepButton(title: "Lower \(label)", systemImage: "minus", isEnabled: entry.moved(by: -1) != nil) { step(by: -1) }
+            if hasSteps {
+                StepButton(title: "Lower \(label)", systemImage: "minus", isEnabled: line.moved(by: -1) != nil) { step(by: -1) }
             }
             VStack(spacing: 0) {
-                Text(stat.name)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .accessibilityHidden(true)
+                if !isInTable {
+                    Text(stat.name)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .accessibilityHidden(true)
+                }
                 TextField(label, text: $draft, selection: $selection, prompt: Text("–"))
                     .labelsHidden()
+                    .accessibilityLabel(label)
                     .textFieldStyle(.plain)
                     .font(.body.weight(.medium))
                     .monospacedDigit()
@@ -69,14 +89,11 @@ struct StatField: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .contentShape(.rect)
             .onTapGesture { isTyping = true }
-            if let entry, entry.hasSteps {
-                StepButton(title: "Raise \(label)", systemImage: "plus", isEnabled: entry.moved(by: 1) != nil) { step(by: 1) }
+            if hasSteps {
+                StepButton(title: "Raise \(label)", systemImage: "plus", isEnabled: line.moved(by: 1) != nil) { step(by: 1) }
             }
         }
-        .padding(4)
-        .frame(height: height)
-        .overlay { RoundedRectangle(cornerRadius: 12).stroke(isTyping ? AnyShapeStyle(.tint) : AnyShapeStyle(.separator)) }
-        .onChange(of: entry?.text ?? "", initial: true) { _, text in
+        .onChange(of: text(of: line), initial: true) { _, text in
             if !isTyping { show(text) }
         }
         .onChange(of: isTyping) { _, isTyping in
@@ -87,22 +104,24 @@ struct StatField: View {
 
     private var label: String { "\(stat.name) for \(player.name)" }
 
+    private func text(of line: StatLine) -> String { isInTable ? line.entry?.text ?? "" : line.text }
+
     private func step(by change: Int) {
         saveDraft()
-        if let moved = player.entry(for: stat)?.moved(by: change) { save(moved) }
+        if let moved = player.line(for: stat).moved(by: change) { save(moved) }
     }
 
     private func saveDraft() {
         // The player or the stat may have been deleted while this was open.
         guard draft != original, player.modelContext != nil, stat.modelContext != nil else { return }
-        save(StatEntry.typed(draft, over: player.entry(for: stat)))
+        save(player.line(for: stat).typing(draft))
     }
 
-    private func save(_ entry: StatEntry?) {
-        if entry != player.entry(for: stat) {
-            modelContext.performUndoable("Change \(stat.name)") { player.setEntry(entry, for: stat) }
+    private func save(_ line: StatLine) {
+        if line != player.line(for: stat) {
+            modelContext.performUndoable("Change \(stat.name)") { player.setLine(line, for: stat) }
         }
-        show(entry?.text ?? "")
+        show(text(of: line))
     }
 
     private func show(_ text: String) {
@@ -110,84 +129,5 @@ struct StatField: View {
         selection = nil
         draft = text
         original = text
-    }
-}
-
-// MARK: - Choosing what to track
-
-/// The stats a GM tracks. None is a fine answer.
-struct StatsSection: View {
-    let campaign: Campaign
-
-    @Environment(\.modelContext) private var modelContext
-    @State private var name = ""
-    @FocusState private var isNaming: Bool
-
-    var body: some View {
-        let stats = campaign.orderedStats
-        Section {
-            ForEach(stats) { stat in
-                StatRow(stat: stat, campaign: campaign, isFirst: stat.id == stats.first?.id, isLast: stat.id == stats.last?.id)
-            }
-            HStack {
-                TextField("New stat", text: $name, prompt: Text(stats.isEmpty ? "New stat, such as HP" : "New stat"))
-                    .labelsHidden()
-                    .focused($isNaming)
-                    .onSubmit(add)
-                Button("Add Stat", action: add)
-                    .buttonStyle(.borderless)
-                    .disabled(name.trimmed.isEmpty)
-            }
-        } header: {
-            Text("Stats you track")
-        } footer: {
-            Text(stats.isEmpty
-                 ? "Add whatever you want to keep an eye on for each player. If they keep their own sheets, leave this empty."
-                 : "Only you can see a stat until you show it to players. Each player then sees their own.")
-        }
-    }
-
-    /// Keeps the box ready for the next one.
-    private func add() {
-        guard !name.trimmed.isEmpty else { return }
-        modelContext.performUndoable("Add Stat") { _ = campaign.addStat(named: name.trimmed) }
-        name = ""
-        isNaming = true
-    }
-}
-
-private struct StatRow: View {
-    @Bindable var stat: Stat
-    let campaign: Campaign
-    let isFirst: Bool
-    let isLast: Bool
-
-    @Environment(\.modelContext) private var modelContext
-    @State private var isConfirming = false
-
-    var body: some View {
-        HStack(spacing: 12) {
-            NameField(for: stat, \.name, kind: "Stat").labelsHidden()
-            ShownToPlayersToggle(isShown: $stat.isShared)
-            Menu("More for \(stat.name)", systemImage: "ellipsis.circle") {
-                Button("Move Up", systemImage: "arrow.up") { move(by: -1) }.disabled(isFirst)
-                Button("Move Down", systemImage: "arrow.down") { move(by: 1) }.disabled(isLast)
-                Button("Delete Stat…", systemImage: "trash", role: .destructive) { isConfirming = true }
-            }
-            .rowMenu()
-        }
-        .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
-        .alert("Delete “\(stat.name)”?", isPresented: $isConfirming) {
-            Button("Delete Stat", role: .destructive) {
-                modelContext.performForGood { modelContext.delete(stat) }
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Every player's value for it goes too. You can't undo this.")
-        }
-    }
-
-    private func move(by step: Int) {
-        modelContext.performUndoable("Move Stat") { campaign.moveStat(stat, by: step) }
     }
 }

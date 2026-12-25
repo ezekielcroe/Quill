@@ -83,6 +83,7 @@ One device hosts at a time. A GM can prep on a Mac and run the session from an i
 - The newest share sits at the top, followed by the date and events, threads with their tracks, and handouts.
 - A track shows how far it has come and how far is left, along with anything the GM has shown about what moved it.
 - A player's own stats appear above everything else. The GM turns this on for each stat, so hit points can be shown while a hidden one stays hidden.
+- When the GM shows today's date, the phase of each moon comes with it.
 - If the connection drops, the page keeps its contents and catches up when it reconnects.
 - Taking a share back removes it from the page, though the player may already have read it.
 
@@ -127,12 +128,23 @@ One model with three shapes covers the games on the list:
 Moving a track takes one tap. The GM can add a few words about what moved it. Those words stay with the GM unless they switch on **Show to players**.
 
 ### G. Players and stats
-The Players screen has a row for each player, with a box for each stat the GM has chosen. The boxes line up from one player to the next and wrap onto another line when the screen is narrow. A GM who leaves character sheets to the players adds no stats, and sees names, characters and codes.
+The Players screen has a table for each player: the stat in the first column, its value in the second, and Max, Min and Note as columns the GM can switch on or off. A GM who leaves character sheets to the players adds no stats, and sees names, characters and codes.
 
-- A stat needs only a name. Its box takes a number, a number out of a maximum such as 24/31, a die such as d8, or a few words.
-- Numbers and dice change with one tap, here or on the Table screen. Typing -7 over a number takes 7 away.
-- An empty box means the stat isn't tracked for that player.
-- Stats are added, renamed, reordered, shown and deleted below the players, on the same screen.
+```
+Ana                              [code] (...)
+Sister Wren
+Stat            Value       Max   Min   Note
+HP            -  24  +      31    -10   Poisoned until dawn   (...)
+AC            -  15  +                                        (...)
+New stat
+```
+
+- Every table has the same rows. Typing in the empty last row adds a stat to all of them, and it can be renamed, moved, shown to players or deleted in its row. A player who doesn't use it has no value there.
+- A value is a number, a die such as d8, or a few words. Numbers and dice change with one tap, here or on the Table screen. Typing -7 over a number takes 7 away, and typing 24/31 fills in the maximum too.
+- A number stops at its maximum and minimum. With a maximum and no minimum, it stops at 0.
+- Switching a column off hides what is in it and stops it having any effect. Switching it on brings everything back.
+- Players see their own value and maximum, for the stats the GM shows. Minimums and notes stay with the GM.
+- Where the columns don't fit, notes move below their stat.
 
 ### H. Table screen
 Everything a session needs is on this screen, in panels. Each panel works in place, and a tap on a name opens the full record.
@@ -157,12 +169,24 @@ Everything a session needs is on this screen, in panels. Each panel works in pla
 - **Players can see** lists what is shared now, the latest first. The GM can add someone or take it back there. The full history is one tap away.
 - **Threads and tracks** lists each open thread with its tracks, then the tracks that stand alone.
 - **Session** starts and stops hosting and shows who is connected. A tap on a name opens that player's code.
-- **Players** has the stat boxes, and disappears if there are no stats.
+- **Players** has each value in a compact box, such as 24/31, with any notes below. It disappears if there are no stats.
 
 The panels take three columns, two or one, depending on the room and the text size. In one column, Today and Session come first, then Ready to share. In portrait an iPad opens a campaign with the sidebar tucked away, which leaves room for two. Quill keeps the screen awake while it is hosting.
 
 ### I. Starter sets
-A starter set is a data file that names a game's usual stats, tracks and tags. The GM can change any of it afterwards. Adding a game means adding a file.
+A starter set is a data file that names a game's usual stats, tracks and tags. The stats become the first rows of every player's table. The GM can change any of it afterwards. Adding a game means adding a file.
+
+**Built.** The New Campaign sheet has a Game picker and the calendar's options: months, first year, leap years and moon phases. Choosing a game fills in its usual calendar, which can be changed before or after creating the campaign. The lists below are first guesses, to be checked against the rulebooks. The files are in `Quill/Starters`.
+
+| Game | Stats | Track | Calendar |
+|---|---|---|---|
+| D&D | HP, AC, Passive Perception | None | Own months |
+| Call of Cthulhu | HP, Sanity, Luck | None | January to December from 1925, with leap years and the moon |
+| Daggerheart | HP, Stress, Hope | Fear, up to 12 | Own months |
+| 7th Sea | Wounds, Hero Points | Danger Points | Own months |
+| Cortex Prime | Stress | Doom pool, starting at d6 d6 | The sheet's usual one |
+
+Each also adds three to five tags. For Wildsea, or any game without a file, the GM chooses Any other game and fills in the table.
 
 | Game | Stats | Tracks |
 |---|---|---|
@@ -172,7 +196,7 @@ A starter set is a data file that names a game's usual stats, tracks and tags. T
 | 7th Sea | Wounds, Hero Points | Danger Points |
 | Cortex Prime | Stress dice | Doom pool |
 
-Wildsea still needs a list. The others are a first guess and need checking against your rulebooks. If you plan to publish Quill, the use of game names and text also needs a licence check.
+These are a first guess and need checking against your rulebooks. If you plan to publish Quill, the use of game names and text also needs a licence check.
 
 ## What happens to the code
 
@@ -194,7 +218,7 @@ Everything that goes stays in the git history at `5dd7f1c`.
 5. **The bank (E) (built, iCloud not yet tried).** *Done when an idea can go from typing to a shared handout without leaving the screen, a pasted document becomes separate notes, and a note written on an iPhone turns up on the iPad.*
 6. **Players and stats (G) (done).** *Done when a GM with no stats and a GM with six both have a screen that suits them.*
 7. **Table screen (H) (done).** *Done when a GM can run a mock session from it alone.*
-8. **Starter sets (I),** beginning with D&D and Call of Cthulhu. *Done when a new campaign is ready to use from its first screen.*
+8. **Starter sets (I) (built, lists to be checked),** beginning with D&D and Call of Cthulhu. *Done when a new campaign is ready to use from its first screen.*
 9. **Clean-up (done, ahead of step 8).** Run `/deslopify` and a VectorLab audit over the whole app. *Done when every archived item can be restored and every screen passes.*
 
 Steps 5 to 8 apply VectorLab's guidance in SwiftUI.
@@ -271,10 +295,11 @@ Step 9, on 25 December 2026: 108 tests pass and both apps build without warnings
 - With the campaign file locked, Quill said that a change wasn't saved, and said so again when a second try failed.
 - The player page was measured in a browser at 375 and 1280 pixels, in light and dark mode.
 
+**Step 8, on 25 December 2026.** All 139 tests pass and the Mac app builds. Dates agree with the system calendar over about 300 years, and the moon is within a day of seven known eclipses. On the iPad simulator, campaigns made for Call of Cthulhu and D&D open ready to use, a stat table was filled in by hand, and an event on a leap day moved to 28 February in a year without one. The table, the calendar and the New Campaign sheet were checked in large text, and the sheet on the iPhone. Not tried yet: a phone over Wi-Fi, iCloud, and an actual iPad.
+
 Left over, for you to decide (the report has the details):
 
-- The January to December calendar has no leap years.
-- Moon phases and other repeating cycles were removed, because they had no editor.
+- Now that each GM can define their own stats, should the lists for each game stay as a starting point?
 - Deleting can't be undone. Archiving can.
 
 ## Limits of a page served by the GM

@@ -174,8 +174,8 @@ struct CampaignTests {
 
     @Test func deletingACampaignTakesEverything() throws {
         let player = add(Player(name: "Ana"), \.campaign)
-        player.setEntry(StatEntry("24/31"), for: campaign.addStat(named: "HP"))
-        campaign.calendarSystem = .gregorian()
+        player.setLine(StatLine(entry: .number(24), maximum: 31), for: campaign.addStat(named: "HP"))
+        campaign.calendarSystem = CalendarPlan.earth(2026)
         add(Track(name: "Ritual"), \.campaign).move(by: 1)
         for item in [add(CalendarEvent(name: "The bell"), \.campaign), add(StoryThread(name: "The cult"), \.campaign),
                      add(Handout(name: "Torn letter"), \.campaign)] as [any Shareable] {
@@ -321,6 +321,34 @@ struct CampaignTests {
         #expect(note.text == "The bell rings")
     }
 
+    /// A step that changes nothing would still be in the Undo menu, so a field
+    /// only stores what is left after tidying, and only if it is new.
+    @Test func whatIsTypedIsTidiedFirst() {
+        #expect(NameField.tidy("  The bell ") == "The bell")
+        #expect(NameField.tidy(" \n") == nil)
+        #expect(YearField.format.tidy(" 1928 ", within: CalendarMath.yearLimits) == "1928")
+        #expect(YearField.format.tidy("0412", within: CalendarMath.yearLimits) == "412")
+        #expect(YearField.format.tidy("-40", within: CalendarMath.yearLimits) == "-40")
+        #expect(YearField.format.tidy("1234567", within: CalendarMath.yearLimits) == "99999")
+        #expect(YearField.format.tidy("", within: CalendarMath.yearLimits) == nil)
+        #expect(YearField.format.tidy("soon", within: CalendarMath.yearLimits) == nil)
+    }
+
+    /// A date's year is one change inside another. The menu names the whole.
+    @Test func aChangeInsideAnotherIsOneStep() async throws {
+        let fair = add(CalendarEvent(name: "Fair", startEpochDay: 0), \.campaign)
+        try context.save()
+        try await nextTurn()
+        context.undoManager?.removeAllActions()
+        context.performUndoable("Change Event Date") {
+            context.performUndoable("Change Event Date") { fair.startEpochDay = 365 }
+        }
+        try await nextTurn()
+        #expect(context.undoManager?.undoActionName == "Change Event Date")
+        context.undoManager?.undo()
+        #expect(fair.startEpochDay == 0 && context.undoManager?.canUndo == false)
+    }
+
     /// Typing is stored without undo until the GM leaves the field.
     @Test func undoingAnotherChangeKeepsWhatWasTyped() async throws {
         let bell = add(StoryThread(name: "The bell"), \.campaign)
@@ -376,7 +404,7 @@ struct CampaignTests {
     }
 
     @Test func eventDatesReadAsADayOrARange() {
-        let calendar = CalendarSystem.gregorian(startingYear: 412)
+        let calendar = CalendarPlan.earth(412)
         let festival = CalendarEvent(name: "Festival", startEpochDay: 0)
         #expect(calendar.displayString(for: festival) == "Day 1 of January, Year 412 AD")
         festival.endEpochDay = 2

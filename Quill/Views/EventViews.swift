@@ -149,14 +149,16 @@ struct EpochDayPicker: View {
             LabeledContent(label) {
                 HStack(spacing: 4) {
                     Picker("Day", selection: part(\.day, of: parts)) {
-                        ForEach(1...math.months[parts.monthIndex].dayCount, id: \.self) { Text("\($0)").tag($0) }
+                        ForEach(1...math.dayCount(ofMonth: parts.monthIndex, year: parts.year), id: \.self) { Text("\($0)").tag($0) }
                     }
                     Picker("Month", selection: part(\.monthIndex, of: parts)) {
                         ForEach(Array(math.months.enumerated()), id: \.element.id) { index, month in
                             Text(month.name).tag(index)
                         }
                     }
-                    YearField(label: "Year", year: part(\.year, of: parts))
+                    YearField(label: "Year", year: parts.year, action: "Change Event Date") {
+                        part(\.year, of: parts).wrappedValue = $0
+                    }
                     Button("Remove Date", systemImage: "xmark.circle") { epochDay = nil }
                         .labelStyle(.iconOnly)
                         .buttonStyle(.borderless)
@@ -179,22 +181,5 @@ struct EpochDayPicker: View {
             changed[keyPath: keyPath] = value
             epochDay = calendar.math.epochDay(for: changed)
         })
-    }
-}
-
-/// A typed year. The limits keep a slip of the finger from overflowing the
-/// conversion to days.
-struct YearField: View {
-    let label: String
-    @Binding var year: Int
-
-    var body: some View {
-        TextField(label, value: Binding(get: { year }, set: { year = min(max($0, -99_999), 99_999) }),
-                  format: .number.grouping(.never))
-            .multilineTextAlignment(.trailing)
-            .frame(width: 64)
-            #if os(iOS)
-            .keyboardType(.numbersAndPunctuation)
-            #endif
     }
 }
