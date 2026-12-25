@@ -25,9 +25,11 @@ struct ShownToPlayersToggle: View {
 
 /// Changes who can see something. The label names the players, so the GM can
 /// check who has seen it at a glance.
-struct ShareMenu<Item: Shareable>: View {
-    let item: Item
+struct ShareMenu: View {
+    let item: any Shareable
     let campaign: Campaign
+    /// Without names, only the icon shows, for rows with little room.
+    var namesAudience = true
 
     @Environment(\.modelContext) private var modelContext
 
@@ -41,7 +43,7 @@ struct ShareMenu<Item: Shareable>: View {
             if !campaign.activePlayers.isEmpty { Divider() }
             PlayerToggles(audience: audience, campaign: campaign)
         } label: {
-            AudienceLabel(audience: item.audience, campaign: campaign).tapTarget().accessibilityHidden(true)
+            AudienceLabel(audience: item.audience, campaign: campaign, showsNames: namesAudience).tapTarget().accessibilityHidden(true)
         }
         .menuStyle(.button)
         .buttonStyle(.borderless)
@@ -76,12 +78,13 @@ struct PlayerToggles: View {
 struct AudienceLabel: View {
     let audience: Audience
     let campaign: Campaign
+    var showsNames = true
 
     var body: some View {
         // A Label would be restyled by forms and menus, which hides its text.
         HStack(spacing: 4) {
             Image(systemName: audience.iconName)
-            Text(audience.shortNames(in: campaign)).lineLimit(1)
+            if showsNames { Text(audience.shortNames(in: campaign)).lineLimit(1) }
         }
         .font(.subheadline)
         // The hierarchical `.secondary` would fade the tint inside a button.

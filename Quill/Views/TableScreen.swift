@@ -1,94 +1,324 @@
 import SwiftData
 import SwiftUI
 
-/// Where the GM runs the session from: today's date, who is connected, and
-/// the tracks and threads in play.
+/// Where the GM runs the session from. Everything a session needs is here,
+/// in as many columns as the window has room for.
 struct TableScreen: View {
     let campaign: Campaign
 
-    @Environment(TableHost.self) private var host
+    @Environment(Router.self) private var router
+    @State private var notice: Notice?
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    #endif
+    /// Grows with the text size, so large text gets fewer columns.
+    #if os(iOS)
+    @ScaledMetric private var narrowestColumn: CGFloat = 340
+    #else
+    @ScaledMetric private var narrowestColumn: CGFloat = 320
+    #endif
 
     var body: some View {
-        Form {
-            Section {
-                NavigationLink(value: Destination.session) {
-                    LabeledContent {
-                        Text(host.isHosting(campaign) ? "\(host.connectedPlayerIDs.count) of \(campaign.activePlayers.count) connected" : "Not hosting")
-                    } label: {
-                        Label("Session", systemImage: Destination.session.systemImage)
-                    }
+        let stats = campaign.orderedStats
+        ScrollView {
+            TableColumns(hasStats: !stats.isEmpty, narrowest: narrowestColumn) {
+                if let calendar = campaign.calendarSystem, calendar.math.isValid {
+                    TodayPanel(calendar: calendar, campaign: campaign).tablePanel(.today)
                 }
-                NavigationLink(value: Destination.shareHistory) {
-                    LabeledContent {
-                        if let latest = campaign.shareHistory.first { Text(latest.itemName).lineLimit(1) }
-                    } label: {
-                        Label("Sharing History", systemImage: Destination.shareHistory.systemImage)
-                    }
+                SessionPanel(campaign: campaign).tablePanel(.session)
+                ReadyPanel(campaign: campaign, notice: $notice).tablePanel(.ready)
+                ProgressPanel(campaign: campaign).tablePanel(.progress)
+                if !stats.isEmpty, !campaign.activePlayers.isEmpty {
+                    StatsPanel(players: campaign.activePlayers, stats: stats).tablePanel(.stats)
                 }
+                SharedPanel(campaign: campaign).tablePanel(.shared)
             }
-            if let calendar = campaign.calendarSystem, calendar.math.isValid {
-                TodaySection(calendar: calendar)
-            }
-            TracksSection(campaign: campaign)
-            OpenThreadsSection(campaign: campaign)
+            .frame(maxWidth: 1440)
+            .padding(20)
+            .frame(maxWidth: .infinity)
         }
-        .formStyle(.grouped)
+        .background(.page)
         .navigationTitle("Table")
+        .toolbar {
+            // The sidebar has this button too, whenever it is open.
+            if isSidebarHidden {
+                ToolbarItem(placement: .primaryAction) {
+                    Button("New Note", systemImage: "square.and.pencil") { router.isWritingNote = true }
+                        .help("Write down an idea (⇧⌘N)")
+                }
+            }
+        }
+        .notice($notice, closesItself: true)
+    }
+
+    private var isSidebarHidden: Bool {
+        #if os(iOS)
+        if sizeClass == .compact { return true }
+        #endif
+        return router.columns == .detailOnly
     }
 }
 
-private struct TodaySection: View {
-    let calendar: CalendarSystem
+// MARK: - Today
 
+/// The date, what falls on it, and what is coming.
+private struct TodayPanel: View {
+    @Bindable var calendar: CalendarSystem
+    let campaign: Campaign
+
+    @Environment(Router.self) private var router
     @Environment(\.modelContext) private var modelContext
 
     var body: some View {
-        Section("Today") {
-            HStack {
+        let today = calendar.currentEpochDay
+        Panel("Today") {
+            HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(calendar.displayString(forEpochDay: calendar.currentEpochDay)).font(.headline)
-                    if let weekday = calendar.math.weekdayName(forEpochDay: calendar.currentEpochDay) {
+                    Text(calendar.displayString(forEpochDay: today)).font(.headline)
+                    if let weekday = calendar.math.weekdayName(forEpochDay: today) {
                         Text(weekday).font(.subheadline).foregroundStyle(.secondary)
                     }
                 }
                 Spacer()
-                Button("Next Day", action: startNextDay).buttonStyle(.borderless).tapTarget()
+                StepButton(title: "Go back a day", systemImage: "minus", isEnabled: true) { move(by: -1) }
+                StepButton(title: "Go to the next day", systemImage: "plus", isEnabled: true) { move(by: 1) }
             }
-            Toggle("Players can see the date", isOn: Binding(get: { calendar.isDateShared }, set: { isShared in
-                modelContext.performUndoable("Change Visibility") { calendar.isDateShared = isShared }
-            }))
+            ForEach(campaign.events(on: today)) { event in
+                HStack {
+                    Button(event.name) { router.open(.event(event.id)) }.buttonStyle(.row)
+                    ShareMenu(item: event, campaign: campaign)
+                }
+            }
+            if let next = campaign.nextEvent(after: today), let start = next.startEpochDay {
+                Button { router.open(.event(next.id)) } label: {
+                    HStack {
+                        Text("Next: \(next.name)")
+                        Spacer()
+                        Text(start - today == 1 ? "Tomorrow" : "In \(start - today) days")
+                    }
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.row)
+            }
+        } accessory: {
+            ShownToPlayersToggle(isShown: $calendar.isDateShared)
+                .rowTapTarget()
+                .accessibilityHint("Shows the date on every player's page")
         }
     }
 
-    private func startNextDay() {
-        modelContext.performUndoable("Change Today's Date") { calendar.currentEpochDay += 1 }
+    private func move(by days: Int) {
+        modelContext.performUndoable("Change Today's Date") { calendar.currentEpochDay += days }
     }
 }
 
-private struct TracksSection: View {
+// MARK: - Sharing
+
+/// Handouts made ahead of time. Two taps show one: Share, then who gets it.
+private struct ReadyPanel: View {
     let campaign: Campaign
+    @Binding var notice: Notice?
+
+    @State private var isShowingAll = false
+    @State private var isChoosingNote = false
 
     var body: some View {
-        Section("Tracks") {
-            ForEach(tracks) { TrackRow(track: $0, campaign: campaign, showsThread: true) }
-            NewTrackButton(campaign: campaign)
+        let handouts = campaign.readyToShare
+        Panel("Ready to share") {
+            if handouts.isEmpty {
+                Text("Handouts you make ahead of time wait here until you share them.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(handouts.prefix(isShowingAll ? .max : ShowAllButton.few)) {
+                ReadyRow(handout: $0, campaign: campaign, notice: $notice)
+            }
+            ShowAllButton(total: handouts.count, isShowingAll: $isShowingAll)
+            HStack(spacing: 24) {
+                Button("From the Bank…", systemImage: "tray") { isChoosingNote = true }.rowTapTarget()
+                NewHandoutButton(owner: nil, campaign: campaign).rowTapTarget()
+            }
+            .buttonStyle(.borderless)
+        }
+        .sheet(isPresented: $isChoosingNote) {
+            ShareFromBankSheet(campaign: campaign) { notice = .shared($0, in: campaign) }
+        }
+    }
+}
+
+private struct ReadyRow: View {
+    let handout: Handout
+    let campaign: Campaign
+    @Binding var notice: Notice?
+
+    @Environment(Router.self) private var router
+    @Environment(\.modelContext) private var modelContext
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Button { router.open(.handout(handout.id)) } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: handout.hasImage ? "photo" : "doc.text")
+                        .foregroundStyle(.secondary)
+                        .frame(width: 24)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(handout.name)
+                        if let owner = handout.owner {
+                            Text(owner.name).font(.subheadline).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+            .buttonStyle(.row)
+            Menu("Share") {
+                Button("Party") { share(with: .party) }
+                if !campaign.activePlayers.isEmpty { Divider() }
+                ForEach(campaign.activePlayers) { player in
+                    Button(player.name) { share(with: .only([player.id])) }
+                }
+            }
+            .menuStyle(.button)
+            .buttonStyle(.bordered)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .rowTapTarget()
+            .accessibilityLabel("Share \(handout.name)")
+        }
+        .recordMenu(for: handout)
+    }
+
+    private func share(with audience: Audience) {
+        ShareService.setAudience(audience, for: handout, in: campaign, context: modelContext)
+        notice = .shared(handout, in: campaign)
+    }
+}
+
+/// What players can see now, where the GM can add someone or take it back.
+private struct SharedPanel: View {
+    let campaign: Campaign
+
+    @Environment(Router.self) private var router
+    @State private var isShowingAll = false
+
+    var body: some View {
+        let shared = campaign.sharedNow
+        Panel("Players can see") {
+            if shared.isEmpty {
+                Text("Nothing yet.").font(.subheadline).foregroundStyle(.secondary)
+            }
+            ForEach(shared.prefix(isShowingAll ? .max : ShowAllButton.few)) { entry in
+                HStack(spacing: 12) {
+                    Button { router.open(.record(entry.item)) } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: Destination.record(entry.item).systemImage)
+                                .foregroundStyle(.secondary)
+                                .frame(width: 24)
+                                .accessibilityLabel(Destination.record(entry.item).label)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(entry.item.name)
+                                Text(Self.time(entry.date)).font(.subheadline).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    .buttonStyle(.row)
+                    ShareMenu(item: entry.item, campaign: campaign)
+                }
+            }
+            ShowAllButton(total: shared.count, isShowingAll: $isShowingAll)
+        } accessory: {
+            Button("Sharing History") { router.open(.shareHistory) }
+                .buttonStyle(.borderless)
+                .rowTapTarget()
         }
     }
 
-    /// Everything in play. Tracks of a thread that is over are left out.
-    private var tracks: [Track] {
-        campaign.allTracks.active.filter { $0.thread?.isArchived != true && $0.thread?.isResolved != true }
+    private static func time(_ date: Date) -> String {
+        date.formatted(date: Calendar.current.isDateInToday(date) ? .omitted : .abbreviated, time: .shortened)
     }
 }
 
-private struct OpenThreadsSection: View {
+/// Keeps a long list from pushing the rest of the table off the screen.
+private struct ShowAllButton: View {
+    static let few = 5
+
+    let total: Int
+    @Binding var isShowingAll: Bool
+
+    var body: some View {
+        if total > Self.few {
+            Button(isShowingAll ? "Show Fewer" : "Show All \(total)") { isShowingAll.toggle() }
+                .buttonStyle(.borderless)
+                .rowTapTarget()
+        }
+    }
+}
+
+// MARK: - In play
+
+/// Each open thread with its tracks, then the tracks that stand alone.
+private struct ProgressPanel: View {
     let campaign: Campaign
 
     var body: some View {
-        let threads = campaign.allThreads.filter { !$0.isArchived && !$0.isResolved }.inOrder
-        if !threads.isEmpty {
-            Section("Open threads") {
-                ForEach(threads) { ThreadRow(thread: $0, campaign: campaign) }
+        let threads = campaign.openThreads
+        let tracks = campaign.looseTracks
+        Panel("Threads and tracks") {
+            if threads.isEmpty, tracks.isEmpty {
+                Text("Open threads and the tracks that move them appear here.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(threads) { ThreadProgress(thread: $0, campaign: campaign) }
+            if !threads.isEmpty, !tracks.isEmpty {
+                Text("Other tracks").font(.subheadline).foregroundStyle(.secondary).accessibilityAddTraits(.isHeader)
+            }
+            ForEach(tracks) { TrackRow(track: $0, campaign: campaign, namesAudience: false) }
+        } accessory: {
+            NewTrackButton(campaign: campaign).buttonStyle(.borderless).rowTapTarget()
+        }
+    }
+}
+
+private struct ThreadProgress: View {
+    let thread: StoryThread
+    let campaign: Campaign
+
+    @Environment(Router.self) private var router
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                Button { router.open(.thread(thread.id)) } label: {
+                    Text(thread.name).fontWeight(.medium)
+                }
+                .buttonStyle(.row)
+                ShareMenu(item: thread, campaign: campaign, namesAudience: false)
+            }
+            .recordMenu(for: thread)
+            ForEach((thread.tracks ?? []).active) { TrackRow(track: $0, campaign: campaign, namesAudience: false) }
+        }
+    }
+}
+
+// MARK: - Players
+
+private struct StatsPanel: View {
+    let players: [Player]
+    let stats: [Stat]
+
+    var body: some View {
+        Panel("Players") {
+            ForEach(players) { player in
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(player.name).fontWeight(.medium)
+                        Text(player.characterName).font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    StatGrid(player: player, stats: stats)
+                }
+                .padding(.vertical, 4)
             }
         }
     }

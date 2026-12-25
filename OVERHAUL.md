@@ -135,22 +135,31 @@ The Players screen has a row for each player, with a box for each stat the GM ha
 - Stats are added, renamed, reordered, shown and deleted below the players, on the same screen.
 
 ### H. Table screen
-Sharing takes two taps: **Share**, then who receives it.
+Everything a session needs is on this screen, in panels. Each panel works in place, and a tap on a name opens the full record.
 
 ```
-+----------------------------------------------------------------------+
-| Day 3 of Harvest  [+1 day]    [Quick note]    Ana on  Ben on  Cy off |
 +----------------------+----------------------+------------------------+
-| THREADS AND TRACKS   | READY TO SHARE       | PLAYERS     HP    AC   |
-| Who sank the Merrow? | Torn letter  [Share] | Ana         24/31 15   |
-|   The Watch  3/8  +  | Cellar map   [Share] | Ben         12/18 13   |
-| Fear         5  - +  | From the bank...     | Cy          30/30 17   |
+| TODAY                | THREADS AND TRACKS   | SESSION                |
+| Day 3 of Harvest - + | Who sank the Merrow? | [x] Ana  [x] Ben  [ ] Cy|
+| Next: the fair, in 2 |   The Watch  3/8 - + +------------------------+
++----------------------+ Other tracks         | PLAYERS                |
+| READY TO SHARE       |   Fear       5   - + | Ana   HP 24/31  AC 15  |
+| Torn letter  [Share] |                      | Ben   HP 12/18  AC 13  |
+| From the bank...     |                      | Cy    HP 30/30  AC 17  |
++----------------------+                      |                        |
+| PLAYERS CAN SEE      |                      |                        |
+| Inn map, 20:02 Party |                      |                        |
 +----------------------+----------------------+------------------------+
-| SHARED  20:14 Torn letter to Ana, Ben   20:02 Inn map to everyone    |
-+----------------------------------------------------------------------+
 ```
 
-In iPad portrait or Split View the columns stack, with Ready to share at the top. The Players column disappears if there are no stats. Quill keeps the screen awake while it is hosting.
+- **Today** moves the date back or forward a day, lists that day's events, and names the next one.
+- **Ready to share** holds handouts nobody has yet. Those for one of today's events come first. Sharing takes two taps: **Share**, then who receives it. A note from the bank can be trimmed and shared from here too.
+- **Players can see** lists what is shared now, the latest first. The GM can add someone or take it back there. The full history is one tap away.
+- **Threads and tracks** lists each open thread with its tracks, then the tracks that stand alone.
+- **Session** starts and stops hosting and shows who is connected. A tap on a name opens that player's code.
+- **Players** has the stat boxes, and disappears if there are no stats.
+
+The panels take three columns, two or one, depending on the room and the text size. In one column, Today and Session come first, then Ready to share. In portrait an iPad opens a campaign with the sidebar tucked away, which leaves room for two. Quill keeps the screen awake while it is hosting.
 
 ### I. Starter sets
 A starter set is a data file that names a game's usual stats, tracks and tags. The GM can change any of it afterwards. Adding a game means adding a file.
@@ -184,7 +193,7 @@ Everything that goes stays in the git history at `5dd7f1c`.
 4. **Reorganise (done).** Put the new models in place, remove what goes, and fit the existing calendar, thread, track and handout screens and the player page to them. *Done when the app builds with no unused files, and the privacy tests pass on the new models.*
 5. **The bank (E) (built, iCloud not yet tried).** *Done when an idea can go from typing to a shared handout without leaving the screen, a pasted document becomes separate notes, and a note written on an iPhone turns up on the iPad.*
 6. **Players and stats (G) (done).** *Done when a GM with no stats and a GM with six both have a screen that suits them.*
-7. **Table screen (H).** *Done when a GM can run a mock session from it alone.*
+7. **Table screen (H) (done).** *Done when a GM can run a mock session from it alone.*
 8. **Starter sets (I),** beginning with D&D and Call of Cthulhu. *Done when a new campaign is ready to use from its first screen.*
 9. **Clean-up.** Run `/deslopify` and a VectorLab audit over the whole app. *Done when every archived item can be restored and every screen passes.*
 
@@ -274,3 +283,11 @@ Left over for the clean-up step:
 - Wildsea: [Wild Words SRD](https://wildwords-srd.com/srd-pages/wildsea) and [a GM section review](https://jama.neocities.org/wildsea-gm-section-review)
 
 These are mostly fan references read through search summaries, so treat them as a starting point.
+
+Step 7, on 25 December 2026: 93 tests pass, 9 of them on the Table screen's rules and layout, and both apps build without warnings from Quill's code.
+
+- A mock session was run on an iPad simulator from the Table screen alone, with one player's page open in a browser. It covered starting and stopping hosting, moving the date to an event, moving and sharing a track, changing HP, sharing a handout in two taps, sharing two notes from the bank, writing a new note, and taking something back.
+- The page followed each shared change. HP, which is hidden from players, never appeared on it.
+- One, two and three columns were looked at on the iPad, in portrait and landscape, and three columns in dark mode.
+- The tests found that hosting could move to another port when it restarted straight away, which would have made every player's code useless. It now keeps its port, and two tests cover it.
+- On the Mac, the screen was looked at in light and dark mode, at two sizes, with and without stats. Clicking through it is still to do.

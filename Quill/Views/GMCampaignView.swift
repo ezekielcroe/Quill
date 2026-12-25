@@ -9,7 +9,7 @@ struct GMCampaignView: View {
     @State private var router = Router()
 
     var body: some View {
-        NavigationSplitView {
+        NavigationSplitView(columnVisibility: $router.columns) {
             List(Destination.sidebar, selection: $router.root) { destination in
                 Label(destination.label, systemImage: destination.systemImage)
             }
@@ -99,7 +99,6 @@ private struct CampaignScreen: View {
         case .handouts: HandoutListView(campaign: campaign)
         case .players: PlayersView(campaign: campaign)
         case .settings: SettingsView(campaign: campaign, onClose: onClose)
-        case .session: HostSessionView(campaign: campaign)
         case .shareHistory: ShareHistoryView(campaign: campaign)
         case .note(let id):
             RecordScreen(record: campaign.notes?.first { $0.id == id }) { NoteDetailView(note: $0, campaign: campaign) }

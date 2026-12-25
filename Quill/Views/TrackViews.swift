@@ -8,6 +8,7 @@ struct TrackRow: View {
     let track: Track
     let campaign: Campaign
     var showsThread = false
+    var namesAudience = true
 
     @Environment(Router.self) private var router
 
@@ -31,7 +32,7 @@ struct TrackRow: View {
                 }
             }
             .buttonStyle(.row)
-            ShareMenu(item: track, campaign: campaign)
+            ShareMenu(item: track, campaign: campaign, namesAudience: namesAudience)
         }
         .recordMenu(for: track)
     }

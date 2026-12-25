@@ -114,9 +114,7 @@ struct MakeMenu: View {
             NewTrackSheet(campaign: campaign, excerpt: excerpt) { say("Made the track", $0) }
         }
         .sheet(item: $sharing) { excerpt in
-            ShareNoteSheet(excerpt: excerpt, campaign: campaign) { handout in
-                say("Shared with \(handout.audience.names(in: campaign)):", handout)
-            }
+            ShareNoteSheet(excerpt: excerpt, campaign: campaign) { notice = .shared($0, in: campaign) }
         }
     }
 
@@ -130,55 +128,21 @@ struct MakeMenu: View {
     }
 }
 
-/// Shows exactly what players will read, and asks who they are.
+/// Shares the note, or the part of it, that is already chosen.
 struct ShareNoteSheet: View {
-    @State var excerpt: Excerpt
+    let excerpt: Excerpt
     let campaign: Campaign
     let onShare: (any Shareable) -> Void
 
-    @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
-    @State private var audience = Audience.gmOnly
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section {
-                    TextField("Name", text: $excerpt.name).font(.title3.weight(.semibold))
-                    TextEditor(text: $excerpt.text)
-                        .font(.body)
-                        .frame(minHeight: 120)
-                        .accessibilityLabel("Text")
-                } header: {
-                    Text("What players will read")
-                } footer: {
-                    Text("Change anything you like. Your note stays as it is.")
-                }
-                if excerpt.note.hasImage {
-                    Section {
-                        Toggle("Include the picture", isOn: $excerpt.includesPicture)
-                        if excerpt.includesPicture, let data = excerpt.note.imageData,
-                           let image = Image(imageData: data, label: excerpt.name) {
-                            image.resizable().scaledToFit().frame(maxHeight: 200)
-                        }
-                    }
-                }
-                Section("Show it to") {
-                    Toggle("Party", isOn: Binding(get: { audience.kind == .party },
-                                                  set: { audience = $0 ? .party : .gmOnly }))
-                    PlayerToggles(audience: $audience, campaign: campaign)
-                }
+            ShareNoteForm(excerpt: excerpt, campaign: campaign) {
+                dismiss()
+                onShare($0)
             }
-            .formStyle(.grouped)
-            .navigationTitle("Share Note")
-            #if os(iOS)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Share", action: share)
-                        .disabled(audience.kind == .gmOnly || excerpt.name.allSatisfy(\.isWhitespace))
-                }
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
                 }
@@ -188,9 +152,110 @@ struct ShareNoteSheet: View {
         .frame(minWidth: 460, minHeight: 480)
         #endif
     }
+}
 
-    private func share() {
-        dismiss()
-        onShare(Bank.share(excerpt, with: audience, in: campaign, context: modelContext))
+/// Finds a note in the bank, then shares it.
+struct ShareFromBankSheet: View {
+    let campaign: Campaign
+    let onShare: (any Shareable) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var searchText = ""
+
+    var body: some View {
+        let kept = (campaign.notes ?? []).filter { !$0.isArchived }.newestFirst
+        let notes = kept.filter { searchText.isEmpty || $0.text.localizedStandardContains(searchText) }
+        NavigationStack {
+            List(notes) { note in
+                NavigationLink {
+                    ShareNoteForm(excerpt: Excerpt(of: note), campaign: campaign) {
+                        dismiss()
+                        onShare($0)
+                    }
+                } label: {
+                    HStack(spacing: 12) {
+                        if note.hasImage { Thumbnail(data: note.imageData) }
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(note.displayName).lineLimit(2)
+                            if !note.body.isEmpty {
+                                Text(note.body).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                            }
+                        }
+                    }
+                }
+            }
+            .overlay {
+                if kept.isEmpty {
+                    EmptyHint(icon: "tray", title: "Your bank is empty",
+                              message: "Write an idea down with New Note, and it will be here to share.")
+                } else if notes.isEmpty {
+                    ContentUnavailableView.search(text: searchText)
+                }
+            }
+            .searchable(text: $searchText, prompt: "Search notes")
+            .navigationTitle("Share from the Bank")
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+            }
+        }
+        #if os(macOS)
+        .frame(minWidth: 460, minHeight: 480)
+        #endif
+    }
+}
+
+/// Shows exactly what players will read, and asks who they are.
+private struct ShareNoteForm: View {
+    @State var excerpt: Excerpt
+    let campaign: Campaign
+    let onShare: (any Shareable) -> Void
+
+    @Environment(\.modelContext) private var modelContext
+    @State private var audience = Audience.gmOnly
+
+    var body: some View {
+        Form {
+            Section {
+                TextField("Name", text: $excerpt.name).font(.title3.weight(.semibold))
+                TextEditor(text: $excerpt.text)
+                    .font(.body)
+                    .frame(minHeight: 120)
+                    .accessibilityLabel("Text")
+            } header: {
+                Text("What players will read")
+            } footer: {
+                Text("Change anything you like. Your note stays as it is.")
+            }
+            if excerpt.note.hasImage {
+                Section {
+                    Toggle("Include the picture", isOn: $excerpt.includesPicture)
+                    if excerpt.includesPicture, let data = excerpt.note.imageData,
+                       let image = Image(imageData: data, label: excerpt.name) {
+                        image.resizable().scaledToFit().frame(maxHeight: 200)
+                    }
+                }
+            }
+            Section("Show it to") {
+                Toggle("Party", isOn: Binding(get: { audience.kind == .party },
+                                              set: { audience = $0 ? .party : .gmOnly }))
+                PlayerToggles(audience: $audience, campaign: campaign)
+            }
+        }
+        .formStyle(.grouped)
+        .navigationTitle("Share Note")
+        #if os(iOS)
+        .navigationBarTitleDisplayMode(.inline)
+        #endif
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Share") { onShare(Bank.share(excerpt, with: audience, in: campaign, context: modelContext)) }
+                    .disabled(audience.kind == .gmOnly || excerpt.name.allSatisfy(\.isWhitespace))
+            }
+        }
     }
 }

@@ -245,6 +245,31 @@ struct TableTests {
         #expect(try await again.get("/\(ana.linkToken)").status == 200)
     }
 
+    /// Starting again at once finds the old connection still closing. A
+    /// different port would make every player's code useless.
+    @Test func thePortStaysTheSameHoweverQuicklyHostingRestarts() async throws {
+        let first = try await RunningTable(campaign)
+        first.host.stop()
+        let table = try await RunningTable(campaign, port: first.port)
+        defer { table.host.stop() }
+        for restart in 1...10 {
+            let page = try await table.open("/\(ana.linkToken)/events")
+            try await wait { page.last.contains("data:") }
+            table.host.start(campaign)
+            try await wait { table.host.state != .starting }
+            try #require(table.host.state == .ready(port: first.port), "Moved at restart \(restart)")
+        }
+    }
+
+    @Test func hostingMovesOnlyIfThePortStaysTaken() async throws {
+        let first = try await RunningTable(campaign)
+        defer { first.host.stop() }
+        let second = try await RunningTable(campaign, port: first.port)
+        defer { second.host.stop() }
+        #expect(second.port != first.port)
+        #expect(try await second.get("/\(ana.linkToken)").status == 200)
+    }
+
     private func wait(_ condition: () -> Bool) async throws {
         for _ in 0..<300 where !condition() { try await Task.sleep(for: .milliseconds(10)) }
         #expect(condition(), "Nothing arrived within 3 seconds")

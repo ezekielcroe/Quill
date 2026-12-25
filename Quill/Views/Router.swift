@@ -17,7 +17,6 @@ enum Destination: Hashable, Identifiable {
     case thread(UUID)
     case track(UUID)
     case handout(UUID)
-    case session
     case shareHistory
 
     var id: Self { self }
@@ -38,7 +37,6 @@ enum Destination: Hashable, Identifiable {
         case .thread: "Thread"
         case .track: "Track"
         case .handout: "Handout"
-        case .session: "Session"
         case .shareHistory: "Sharing History"
         }
     }
@@ -54,7 +52,6 @@ enum Destination: Hashable, Identifiable {
         case .handouts, .handout: "doc.text.image"
         case .players: "person.2"
         case .settings: "gearshape"
-        case .session: "antenna.radiowaves.left.and.right"
         case .shareHistory: "clock.arrow.circlepath"
         }
     }
@@ -66,7 +63,7 @@ enum Destination: Hashable, Identifiable {
         case .event: .calendar
         case .thread, .track: .threads
         case .handout: .handouts
-        case .session, .shareHistory: .table
+        case .shareHistory: .table
         default: self
         }
     }
@@ -102,6 +99,8 @@ final class Router {
     // Sheets that open over any screen, from a button or the menu bar.
     var isFinding = false
     var isWritingNote = false
+    /// Whether the sidebar is open beside the screen.
+    var columns = NavigationSplitViewVisibility.automatic
 
     /// Opens a screen, or goes back to it if it is already open, so linked
     /// records don't pile up when the GM follows them in a circle.

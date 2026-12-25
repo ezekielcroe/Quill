@@ -41,6 +41,7 @@ final class TableServer {
 
     private let reply: (HTTPRequest) -> Reply
     private var listener: NWListener?
+    private var retry: Task<Void, Never>?
     private var connections: [ObjectIdentifier: NWConnection] = [:]
     /// Connections that haven't finished asking for something.
     private var pendingRequests: Set<ObjectIdentifier> = []
@@ -59,10 +60,12 @@ final class TableServer {
     func start(port: UInt16) {
         stop()
         state = .starting
-        listen(on: NWEndpoint.Port(rawValue: port) ?? .any)
+        listen(on: NWEndpoint.Port(rawValue: port) ?? .any, triesLeft: 10)
     }
 
     func stop() {
+        retry?.cancel()
+        retry = nil
         listener?.cancel()
         listener = nil
         connections.values.forEach { $0.cancel() }
@@ -73,7 +76,7 @@ final class TableServer {
         onStreamsChange()
     }
 
-    private func listen(on port: NWEndpoint.Port) {
+    private func listen(on port: NWEndpoint.Port, triesLeft: Int = 0) {
         let parameters = NWParameters.tcp
         parameters.allowLocalEndpointReuse = true
         guard let listener = try? NWListener(using: parameters, on: port) else {
@@ -84,7 +87,7 @@ final class TableServer {
         listener.stateUpdateHandler = { [weak self, weak listener] state in
             MainActor.assumeIsolated {
                 guard let self, let listener, listener === self.listener else { return }
-                self.listenerChanged(to: state, port: port)
+                self.listenerChanged(to: state, port: port, triesLeft: triesLeft)
             }
         }
         listener.newConnectionHandler = { [weak self] connection in
@@ -93,17 +96,22 @@ final class TableServer {
         listener.start(queue: .main)
     }
 
-    private func listenerChanged(to newState: NWListener.State, port: NWEndpoint.Port) {
+    private func listenerChanged(to newState: NWListener.State, port: NWEndpoint.Port, triesLeft: Int) {
         switch newState {
         case .ready:
             state = .ready(port: listener?.port?.rawValue ?? port.rawValue)
         case .failed(let error), .waiting(let error):
             listener?.cancel()
             listener = nil
-            if case .posix(.EADDRINUSE) = error, port != .any {
-                listen(on: .any)
-            } else {
+            guard case .posix(.EADDRINUSE) = error, port != .any else {
                 state = .failed("Players can't connect right now. Check that Wi-Fi is on, then try again.")
+                return
+            }
+            guard triesLeft > 0 else { return listen(on: .any) }
+            // Often it is the session that just ended, still closing.
+            retry = Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(100))
+                if !Task.isCancelled { self?.listen(on: port, triesLeft: triesLeft - 1) }
             }
         default:
             break
