@@ -9,7 +9,6 @@ import SwiftData
 @main
 struct QuillApp: App {
     private let container: ModelContainer
-    @State private var sessionCoordinator = SessionCoordinator()
     @State private var tableHost = TableHost()
     #if os(iOS)
     @Environment(\.scenePhase) private var scenePhase
@@ -25,9 +24,7 @@ struct QuillApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RootView()
-                .environment(sessionCoordinator)
-                .environment(tableHost)
+            RootView().environment(tableHost)
         }
         .modelContainer(container)
         #if os(iOS)
@@ -62,76 +59,22 @@ struct UndoRedoCommands: View {
 
 // MARK: - Root View
 
-/// Branches on campaign selection and source. Local campaigns open the GM
-/// workspace; received campaigns open the player view — the branch the old
-/// RootView never took.
+/// The list of campaigns, or the one that is open.
 struct RootView: View {
+    @Query(sort: \Campaign.openedAt, order: .reverse) private var campaigns: [Campaign]
     @Environment(\.modelContext) private var modelContext
-    @Environment(SessionCoordinator.self) private var session
-
-    @Query(sort: \Campaign.modifiedAt, order: .reverse)
-    private var campaigns: [Campaign]
-
-    @State private var selectedCampaignID: UUID?
-    @State private var showJoinSession = false
-
-    private var selectedCampaign: Campaign? {
-        campaigns.first { $0.id == selectedCampaignID }
-    }
+    @State private var openCampaignID: UUID?
 
     var body: some View {
-        Group {
-            if let campaign = selectedCampaign {
-                if campaign.isReadOnly {
-                    PlayerCampaignView(campaign: campaign) {
-                        selectedCampaignID = nil
-                    }
-                } else {
-                    GMCampaignView(campaign: campaign) {
-                        selectedCampaignID = nil
-                    }
-                }
-            } else {
-                campaignPicker
-            }
-        }
-    }
-
-    private var campaignPicker: some View {
-        CampaignListView(campaigns: campaigns) { campaign in
-            open(campaign)
-        }
-        .toolbar {
-            ToolbarItem {
-                Button("Join Session", systemImage: "dot.radiowaves.left.and.right") {
-                    showJoinSession = true
-                }
-            }
-        }
-        .sheet(isPresented: $showJoinSession) {
-            NavigationStack {
-                BrowseSessionsView { received in
-                    showJoinSession = false
-                    open(received)
-                }
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        // Closing the sheet does NOT stop the session; the
-                        // coordinator is app-scoped and pushes keep landing.
-                        Button("Done") { showJoinSession = false }
-                    }
-                }
-            }
+        if let campaign = campaigns.first(where: { $0.id == openCampaignID }) {
+            GMCampaignView(campaign: campaign) { openCampaignID = nil }
+        } else {
+            CampaignListView(campaigns: campaigns, onOpen: open)
         }
     }
 
     private func open(_ campaign: Campaign) {
-        // Repair pass on every open: dedupe any CloudKit-merged seeds.
-        if !campaign.isReadOnly {
-            modelContext.performWithoutUndo {
-                SeedService.dedupeSeededRecords(in: campaign, context: modelContext)
-            }
-        }
-        selectedCampaignID = campaign.id
+        modelContext.performWithoutUndo { campaign.openedAt = Date() }
+        openCampaignID = campaign.id
     }
 }

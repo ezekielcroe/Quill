@@ -1,289 +1,107 @@
-import SwiftUI
 import SwiftData
+import SwiftUI
 
-// MARK: - GM Campaign View
-
-/// The GM workspace shell. Regular width: sidebar + detail stack. Compact:
-/// one stack. Both render destinations through the single
-/// `destinationView(for:)` switch, so no screen exists twice.
+/// A campaign: the sidebar, and whichever screen is open beside it.
 struct GMCampaignView: View {
     let campaign: Campaign
     let onClose: () -> Void
 
     @State private var router = Router()
-    @State private var showQuickSwitcher = false
-    @Environment(\.horizontalSizeClass) private var sizeClass
+    @State private var isFinding = false
 
     var body: some View {
-        adaptiveBody
-            .environment(router)
-            .sheet(isPresented: $showQuickSwitcher) {
-                QuickSwitcherView(campaign: campaign) { destination in
-                    router.jump(to: destination)
-                    showQuickSwitcher = false
-                }
-            }
-            #if os(macOS)
-            .onKeyPress(keys: ["k"], phases: .down) { press in
-                guard press.modifiers.contains(.command) else { return .ignored }
-                showQuickSwitcher = true
-                return .handled
-            }
-            #endif
-    }
-
-    @ViewBuilder
-    private var adaptiveBody: some View {
-        if sizeClass == .compact {
-            compactBody
-        } else {
-            regularBody
-        }
-    }
-
-    // MARK: Regular (sidebar + detail)
-
-    private var regularBody: some View {
         NavigationSplitView {
-            List(selection: rootSelection) {
-                Section(campaign.name) {
-                    sidebarRow(.dashboard)
-                    sidebarRow(.calendar)
-                    sidebarRow(.threads)
-                    sidebarRow(.clocks)
-                    sidebarRow(.handouts)
-                }
-                Section("Library") {
-                    sidebarRow(.entities(typeID: nil))
-                    ForEach(activeEntityTypes, id: \.id) { type in
-                        Label(type.name, systemImage: type.iconName)
-                            .tag(Destination.entities(typeID: type.id))
-                    }
-                    sidebarRow(.schema)
-                    sidebarRow(.mechanics)
-                }
-                Section("Table") {
-                    sidebarRow(.roster)
-                    sidebarRow(.session)
-                    sidebarRow(.shareHistory)
-                    sidebarRow(.settings)
-                }
+            List(Destination.sidebar, selection: $router.root) { destination in
+                Label(destination.label, systemImage: destination.systemImage)
             }
+            .navigationTitle(campaign.name)
+            #if os(macOS)
+            // Any narrower and the Mac moves these buttons into a menu.
+            .navigationSplitViewColumnWidth(min: 240, ideal: 260)
+            #endif
             .toolbar {
-                ToolbarItem {
-                    Button("Switch", systemImage: "magnifyingglass") { showQuickSwitcher = true }
-                        .help("Quick Switcher (⌘K)")
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Campaigns", systemImage: "chevron.backward", action: onClose)
+                        .help("Go back to your campaigns")
                 }
                 ToolbarItem {
-                    Button("Close Campaign", systemImage: "xmark.circle", action: onClose)
+                    Button("Find", systemImage: "magnifyingglass") { isFinding = true }
+                        .keyboardShortcut("k")
+                        .help("Find anything in this campaign (⌘K)")
                 }
             }
         } detail: {
-            NavigationStack(path: pathBinding) {
-                destinationView(for: router.root)
-                    .navigationDestination(for: Destination.self) { destinationView(for: $0) }
-            }
-        }
-    }
-
-    private var rootSelection: Binding<Destination?> {
-        Binding(
-            get: { router.root },
-            set: { if let it = $0 { router.setRoot(it) } }
-        )
-    }
-
-    private func sidebarRow(_ destination: Destination) -> some View {
-        Label(destination.label, systemImage: destination.systemImage)
-            .tag(destination)
-    }
-
-    // MARK: Compact (single stack)
-
-    private var compactBody: some View {
-        NavigationStack(path: pathBinding) {
-            List {
-                Section {
-                    ForEach(Destination.sidebarItems(for: campaign)) { destination in
-                        Button {
-                            router.navigate(to: destination)
-                        } label: {
-                            Label(destination.label, systemImage: destination.systemImage)
-                        }
+            NavigationStack(path: $router.path) {
+                CampaignScreen(destination: router.root ?? .table, campaign: campaign, onClose: onClose)
+                    .navigationDestination(for: Destination.self) {
+                        CampaignScreen(destination: $0, campaign: campaign, onClose: onClose)
                     }
-                }
+                    .onAppear { router.sectionAppeared(router.root ?? .table) }
             }
-            .navigationTitle(campaign.name)
-            .toolbar {
-                ToolbarItem(placement: .primaryAction) {
-                    Button("Switch", systemImage: "magnifyingglass") { showQuickSwitcher = true }
-                }
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Campaigns", action: onClose)
-                }
-            }
-            .navigationDestination(for: Destination.self) { destinationView(for: $0) }
+            // A stack of its own for each section, so that every change of
+            // section makes the first screen appear.
+            .id(router.root)
         }
-    }
-
-    private var pathBinding: Binding<[Destination]> {
-        Binding(get: { router.path }, set: { router.path = $0 })
-    }
-
-    // MARK: The single render point
-
-    @ViewBuilder
-    private func destinationView(for destination: Destination) -> some View {
-        switch destination {
-        case .dashboard:
-            DashboardView(campaign: campaign)
-        case .entities(let typeID):
-            EntityListView(campaign: campaign,
-                           entityType: activeEntityTypes.first { $0.id == typeID })
-        case .entity(let id):
-            if let entity = campaign.allEntityInstances.first(where: { $0.id == id }) {
-                EntityDetailView(entity: entity, campaign: campaign)
-            } else {
-                EmptyHint(icon: "questionmark.circle", title: "Not found",
-                          message: "This entity no longer exists.")
-            }
-        case .threads:
-            ThreadListView(campaign: campaign)
-        case .thread(let id):
-            if let thread = campaign.allThreads.first(where: { $0.id == id }) {
-                ThreadDetailView(thread: thread, campaign: campaign)
-            } else {
-                EmptyHint(icon: "questionmark.circle", title: "Not found",
-                          message: "This thread no longer exists.")
-            }
-        case .calendar:
-            CalendarView(campaign: campaign)
-        case .event(let id):
-            if let event = campaign.allEvents.first(where: { $0.id == id }) {
-                EventDetailView(event: event, campaign: campaign)
-            } else {
-                EmptyHint(icon: "questionmark.circle", title: "Not found",
-                          message: "This event no longer exists.")
-            }
-        case .clocks:
-            ClockListView(campaign: campaign)
-        case .schema:
-            SchemaView(campaign: campaign)
-        case .traitGroup(let id):
-            if let group = campaign.allTraitGroups.first(where: { $0.id == id }) {
-                TraitGroupEditorView(group: group, campaign: campaign)
-            } else {
-                EmptyHint(icon: "questionmark.circle", title: "Not found",
-                          message: "This trait group no longer exists.")
-            }
-        case .entityType(let id):
-            if let type = campaign.allEntityTypes.first(where: { $0.id == id }) {
-                EntityTypeEditorView(entityType: type, campaign: campaign)
-            } else {
-                EmptyHint(icon: "questionmark.circle", title: "Not found",
-                          message: "This entity type no longer exists.")
-            }
-        case .mechanics:
-            MechanicsView(campaign: campaign)
-        case .handouts:
-            HandoutListView(campaign: campaign)
-        case .handout(let id):
-            if let handout = campaign.allHandouts.first(where: { $0.id == id }) {
-                HandoutDetailView(handout: handout, campaign: campaign)
-            } else {
-                EmptyHint(icon: "questionmark.circle", title: "Not found",
-                          message: "This handout no longer exists.")
-            }
-        case .roster:
-            RosterView(campaign: campaign)
-        case .session:
-            HostSessionView(campaign: campaign)
-        case .shareHistory:
-            ShareHistoryView(campaign: campaign)
-        case .settings:
-            CampaignSettingsView(campaign: campaign, onClose: onClose)
+        .sheet(isPresented: $isFinding) {
+            FindView(campaign: campaign) { router.jump(to: $0) }
         }
-    }
-
-    private var activeEntityTypes: [EntityType] {
-        campaign.allEntityTypes.filter { !$0.isArchived }.sorted { $0.sortOrder < $1.sortOrder }
+        .environment(router)
     }
 }
 
-// MARK: - Quick Switcher
-
-struct QuickSwitcherView: View {
+/// The screen for a destination.
+private struct CampaignScreen: View {
+    let destination: Destination
     let campaign: Campaign
-    let onSelect: (Destination) -> Void
-
-    @State private var query = ""
-    @Environment(\.dismiss) private var dismiss
-
-    struct Match: Identifiable {
-        let id = UUID()
-        let label: String
-        let sublabel: String
-        let icon: String
-        let destination: Destination
-    }
+    let onClose: () -> Void
 
     var body: some View {
-        NavigationStack {
-            List(matches) { match in
-                Button {
-                    onSelect(match.destination)
-                } label: {
-                    Label {
-                        VStack(alignment: .leading) {
-                            Text(match.label)
-                            Text(match.sublabel).font(.caption).foregroundStyle(.secondary)
-                        }
-                    } icon: {
-                        Image(systemName: match.icon)
-                    }
-                }
-            }
-            .searchable(text: $query, placement: .automatic, prompt: "Entities, threads, events, handouts…")
-            .navigationTitle("Go to")
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                }
-            }
-        }
         #if os(macOS)
-        .frame(minWidth: 420, minHeight: 360)
+        // A Mac sidebar has no title of its own.
+        screen.navigationSubtitle(campaign.name)
+        #else
+        screen
         #endif
     }
 
-    private var matches: [Match] {
-        let q = query.trimmingCharacters(in: .whitespaces)
-        guard !q.isEmpty else { return [] }
+    @ViewBuilder private var screen: some View {
+        switch destination {
+        case .table: TableScreen(campaign: campaign)
+        case .calendar: CalendarView(campaign: campaign)
+        case .threads: ThreadListView(campaign: campaign)
+        case .handouts: HandoutListView(campaign: campaign)
+        case .players: PlayersView(campaign: campaign)
+        case .settings: SettingsView(campaign: campaign, onClose: onClose)
+        case .session: HostSessionView(campaign: campaign)
+        case .shareHistory: ShareHistoryView(campaign: campaign)
+        case .event(let id):
+            RecordScreen(record: campaign.allEvents.first { $0.id == id }) { EventDetailView(event: $0, campaign: campaign) }
+        case .thread(let id):
+            RecordScreen(record: campaign.allThreads.first { $0.id == id }) { ThreadDetailView(thread: $0, campaign: campaign) }
+        case .track(let id):
+            RecordScreen(record: campaign.allTracks.first { $0.id == id }) { TrackDetailView(track: $0, campaign: campaign) }
+        case .handout(let id):
+            RecordScreen(record: campaign.allHandouts.first { $0.id == id }) { HandoutDetailView(handout: $0, campaign: campaign) }
+        }
+    }
+}
 
-        var results: [Match] = []
-        for entity in campaign.allEntityInstances
-        where !entity.isArchived && entity.name.localizedCaseInsensitiveContains(q) {
-            results.append(Match(label: entity.name,
-                                 sublabel: entity.entityType?.name ?? "Entity",
-                                 icon: entity.entityType?.iconName ?? "person",
-                                 destination: .entity(id: entity.id)))
+/// Shows a record, or says so if it was deleted, here or on another device.
+private struct RecordScreen<Record: LibraryRecord, Content: View>: View {
+    let record: Record?
+    @ViewBuilder let content: (Record) -> Content
+
+    var body: some View {
+        if let record {
+            content(record)
+                .recordActions(for: record)
+                // The first field already shows the name in large type.
+                #if os(iOS)
+                .navigationBarTitleDisplayMode(.inline)
+                #endif
+        } else {
+            EmptyHint(icon: "questionmark.circle", title: "\(Record.kind) not found",
+                      message: "It was deleted. Undo can bring it back if that was just now.")
         }
-        for thread in campaign.allThreads
-        where !thread.isArchived && thread.name.localizedCaseInsensitiveContains(q) {
-            results.append(Match(label: thread.name, sublabel: "Thread",
-                                 icon: "point.topleft.down.to.point.bottomright.curvepath",
-                                 destination: .thread(id: thread.id)))
-        }
-        for event in campaign.allEvents
-        where !event.isArchived && event.name.localizedCaseInsensitiveContains(q) {
-            results.append(Match(label: event.name, sublabel: "Event", icon: "calendar",
-                                 destination: .event(id: event.id)))
-        }
-        for handout in campaign.allHandouts
-        where !handout.isArchived && handout.name.localizedCaseInsensitiveContains(q) {
-            results.append(Match(label: handout.name, sublabel: "Handout", icon: "doc.text.image",
-                                 destination: .handout(id: handout.id)))
-        }
-        return Array(results.prefix(30))
     }
 }

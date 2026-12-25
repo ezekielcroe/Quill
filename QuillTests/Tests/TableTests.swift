@@ -14,11 +14,9 @@ struct TableTests {
     let campaign: Campaign
     let ana: Player
     let ben: Player
-    let vex: EntityInstance
     let thread: StoryThread
-    let clock: ProgressClock
+    let track: Track
     let letter: Handout
-    let mole: PropertyDefinition
 
     init() throws {
         context = try TestStore.context()
@@ -28,34 +26,20 @@ struct TableTests {
         ben = Player(name: "Ben")
         for player in [ana, ben] { context.insert(player); player.campaign = campaign }
 
-        let motives = TraitGroup(name: "Motives")
-        context.insert(motives)
-        motives.campaign = campaign
-        mole = PropertyDefinition(name: "Loyalty", type: .text)
-        context.insert(mole)
-        mole.traitGroup = motives
-        let type = EntityType(name: "People")
-        context.insert(type)
-        type.campaign = campaign
-        type.attach(motives)
-
-        vex = EntityInstance(name: "Captain Vex", entityType: type, campaign: campaign)
-        context.insert(vex)
-        vex.instanceDescription = "Runs the harbour."
-        vex.getOrCreateValue(for: mole).textValue = "Works for the smugglers"
-
-        thread = StoryThread(name: "Harbour plot")
-        clock = ProgressClock(name: "Alarm", description: "", thread: thread)
-        letter = Handout(name: "Torn letter", text: "Meet [[entity:\(vex.id.uuidString)|the traitor]] at dusk")
-        context.insert(thread); context.insert(clock); context.insert(letter)
+        thread = StoryThread(name: "Harbour plot", text: "Captain Vex works for the smugglers")
+        track = Track(name: "Alarm", limit: 6)
+        letter = Handout(name: "Torn letter", text: "Meet at dusk")
+        for item in [thread, track, letter] as [any PersistentModel] { context.insert(item) }
         thread.campaign = campaign
-        clock.campaign = campaign
+        track.campaign = campaign
+        track.thread = thread
         letter.campaign = campaign
+        letter.owner = .thread(thread)
         letter.setImage(Self.jpeg())
         try context.save()
     }
 
-    private func share(_ item: some Shareable, with players: Player...) {
+    private func share(_ item: any Shareable, with players: Player...) {
         ShareService.setAudience(players.isEmpty ? .gmOnly : .only(Set(players.map(\.id))),
                                  for: item, in: campaign, context: context)
     }
@@ -78,36 +62,52 @@ struct TableTests {
         #expect(page(for: ben).contains("Nothing shared yet"))
     }
 
-    @Test func hiddenEntriesLeaveNoTrace() {
+    @Test func aHiddenThreadLeavesNoTrace() {
         share(letter, with: ana)
-        share(clock, with: ana)
+        share(track, with: ana)
         let page = page(for: ana)
-        for trace in ["Vex", "traitor", "Harbour plot", "People", "Motives", vex.id.uuidString] {
+        #expect(page.contains("Torn letter"))
+        #expect(page.contains("0 of 6"))
+        for trace in ["Harbour plot", "Vex", thread.id.uuidString] {
             #expect(!page.contains(trace), "\(trace) gave something away")
         }
-        #expect(page.contains("(unknown)"))
     }
 
     @Test func linksOpenEntriesThePlayerKnows() {
         share(letter, with: ana)
-        share(vex, with: ana)
-        #expect(page(for: ana).contains("<a href=\"#t-\(vex.id.uuidString)\">the traitor</a>"))
+        share(thread, with: ana)
+        let page = page(for: ana)
+        #expect(page.contains("<a href=\"#t-\(thread.id.uuidString)\">Harbour plot</a>"))
+        #expect(page.contains("<a href=\"#t-\(letter.id.uuidString)\">Torn letter</a>"))
+        #expect(!page.contains("Alarm"))
     }
 
-    @Test func sectionsStayHiddenUntilShared() {
-        share(vex, with: ana)
-        #expect(!page(for: ana).contains("smugglers"))
-        #expect(!page(for: ana).contains("Motives"))
-        ShareService.setAudience(.only([ana.id]), forSection: mole.traitGroup!, on: vex, in: campaign, context: context)
-        #expect(page(for: ana).contains("Works for the smugglers"))
-        #expect(!page(for: ben).contains("smugglers"))
+    @Test func tracksSitUnderTheirThread() {
+        let loose = Track(name: "Storm", shape: .number)
+        context.insert(loose)
+        loose.campaign = campaign
+        for item in [loose, track, thread] as [any Shareable] { share(item, with: ana) }
+        let group = PlayerNotes(campaign: campaign, player: ana).groups.first { $0.title == "Threads and tracks" }
+        #expect(group?.entries.map(\.title) == ["Harbour plot", "Alarm", "Storm"])
+    }
+
+    @Test func progressShowsWithoutTheGMsReason() {
+        share(track, with: ana)
+        track.move(by: 1)
+        let step = track.move(by: 1)
+        step?.reason = "Ben talked to the Watch"
+        #expect(page(for: ana).contains("2 of 6"))
+        #expect(!page(for: ana).contains("talked to the Watch"))
+        step?.isReasonShared = true
+        #expect(page(for: ana).contains("Ben talked to the Watch"))
+        #expect(!page(for: ben).contains("Watch"))
     }
 
     @Test func newestShareIsOnTop() async throws {
         share(letter, with: ana)
         try await Task.sleep(for: .milliseconds(5))
-        share(vex, with: ana)
-        #expect(PlayerNotes(campaign: campaign, player: ana).latest?.title == "Captain Vex")
+        share(thread, with: ana)
+        #expect(PlayerNotes(campaign: campaign, player: ana).latest?.title == "Harbour plot")
     }
 
     @Test func textCannotBecomeCode() {

@@ -7,8 +7,6 @@
   --line: rgb(27 28 38 / 0.12);
   --accent: #5250c4;
   --on-accent: #ffffff;
-  --good: #1f7a4d;
-  --bad: #b3362b;
   color-scheme: light dark;
 }
 @media (prefers-color-scheme: dark) {
@@ -20,8 +18,6 @@
     --line: rgb(236 238 245 / 0.14);
     --accent: #a3a2f2;
     --on-accent: #13141a;
-    --good: #5cc492;
-    --bad: #f0897f;
   }
 }
 
@@ -34,7 +30,7 @@ body {
   font: 400 1rem/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   overflow-wrap: anywhere;
 }
-h1, h2, h3, h4, p, dl, dd { margin: 0; }
+h1, h2, h3, h4, p, ul { margin: 0; }
 h1, h2, h3, h4 { font-weight: 600; line-height: 1.2; text-wrap: balance; }
 h1 { font-size: 2.074rem; }
 h2 { font-size: 1.2rem; margin-bottom: 12px; }
@@ -158,21 +154,19 @@ main > .meta { margin-top: 32px; }
 .detail { color: var(--quiet); font-size: 0.875rem; }
 .text { max-width: 70ch; white-space: pre-line; }
 img { display: block; max-width: 100%; height: auto; border-radius: 8px; }
-dl > div { display: flex; justify-content: space-between; gap: 16px; padding: 8px 0; border-top: 1px solid var(--line); }
-dl > div:first-child { border-top: 0; }
-dt { flex: none; max-width: 40%; color: var(--quiet); }
-dd { min-width: 0; text-align: right; white-space: pre-line; }
 .card > .links, .body > .links { margin-top: 0; font-size: 0.875rem; }
 .links > span { color: var(--quiet); }
-.links a, dd a { display: inline-block; min-width: 44px; padding: 12px 0; }
-dd a { margin: -12px 0; }
-.segments { display: flex; gap: 4px; max-width: 320px; margin-top: 8px; }
+.links a { display: inline-block; min-width: 44px; padding: 12px 0; }
+.meter { display: flex; align-items: center; gap: 12px; margin-top: 4px; color: var(--quiet); font-size: 0.875rem; font-variant-numeric: tabular-nums; }
+.card > .meter { margin-top: 12px; }
+.meter > span:last-child { flex: none; }
+.segments { display: flex; flex: 1; gap: 4px; max-width: 320px; }
 .segments i { flex: 1; height: 12px; border: 1px solid var(--quiet); border-radius: 3px; }
-.segments .success { background: var(--good); border-color: var(--good); }
-.segments .failure {
-  border-color: var(--bad);
-  background: repeating-linear-gradient(135deg, var(--bad) 0 3px, transparent 3px 5px);
-}
+.segments .on { background: var(--accent); border-color: var(--accent); }
+.reasons { padding: 0; list-style: none; }
+.reasons li { padding: 8px 0; border-top: 1px solid var(--line); }
+.reasons li:first-child { border-top: 0; }
+.reasons .meta { display: block; }
 
 @media (min-width: 768px) {
   main { padding-inline: 32px; }

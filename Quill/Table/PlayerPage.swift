@@ -84,7 +84,7 @@ enum PlayerPage {
         guard let latest = notes.latest else {
             return header + """
             <section class="empty"><h2>Nothing shared yet</h2>
-            <p>Letters, clues and people appear here by themselves when your GM shares them with you.</p></section>
+            <p>Events, threads and handouts appear here by themselves when your GM shares them with you.</p></section>
             """
         }
         let jumps = notes.groups.indices.map { "<a href=\"#g\($0)\">\(escape(notes.groups[$0].title))</a>" }
@@ -101,7 +101,7 @@ enum PlayerPage {
         <section id="latest" data-entry="\(anchor(latest.id))" data-title="\(escape(latest.title))" data-shared="\(stamp(latest))">
         <h2>Latest</h2><article class="card"><h3>\(escape(latest.title))</h3>
         <p class="meta">\(escape(latest.kind)), shared \(time(latest.sharedAt))</p>
-        \(latest.clock.map { segments($0) } ?? "")
+        \(latest.progress.map { meter($0) } ?? "")
         \(details(latest, source: source))</article></section>
         <div class="groups">\(groups.joined(separator: "\n"))</div>
         </div>
@@ -109,7 +109,7 @@ enum PlayerPage {
     }
 
     private static func row(_ entry: PlayerNotes.Entry, source: (PlayerNotes.Picture) -> String?) -> String {
-        let summary = entry.clock.map { segments($0) } ?? "<span class=\"excerpt\">\(escape(excerpt(entry)))</span>"
+        let summary = entry.progress.map { meter($0) } ?? "<span class=\"excerpt\">\(escape(excerpt(entry)))</span>"
         return """
         <details id="\(anchor(entry.id))" data-shared="\(stamp(entry))">
         <summary><span class="title">\(escape(entry.title))</span>\(summary)</summary>
@@ -121,18 +121,17 @@ enum PlayerPage {
     private static func details(_ entry: PlayerNotes.Entry, source: (PlayerNotes.Picture) -> String?) -> String {
         var parts: [String] = []
         if let detail = entry.detail { parts.append("<p class=\"detail\">\(escape(detail))</p>") }
-        if let clock = entry.clock { parts.append("<p>\(progress(clock))</p>") }
         if let picture = entry.picture, let source = source(picture) {
             parts.append("<img src=\"\(source)\" width=\"\(picture.width)\" height=\"\(picture.height)\" alt=\"Picture for \(escape(entry.title))\">")
         }
-        if !entry.text.isEmpty { parts.append("<p class=\"text\">\(html(entry.text))</p>") }
-        for section in entry.sections {
-            if let title = section.title { parts.append("<h4>\(escape(title))</h4>") }
-            let facts = section.facts.map { "<div><dt>\(escape($0.name))</dt><dd>\(html($0.value, separator: linkSeparator($0.value)))</dd></div>" }
-            parts.append("<dl>\(facts.joined())</dl>")
+        if !entry.text.isEmpty { parts.append("<p class=\"text\">\(escape(entry.text))</p>") }
+        if let reasons = entry.progress?.reasons, !reasons.isEmpty {
+            let items = reasons.map { "<li><span class=\"text\">\(escape($0.text))</span> <span class=\"meta\">\(time($0.date))</span></li>" }
+            parts.append("<h4>What moved it</h4><ul class=\"reasons\">\(items.joined())</ul>")
         }
         for list in entry.links {
-            parts.append("<p class=\"links\"><span>\(escape(list.title))</span> \(html(list.links, separator: ", "))</p>")
+            let links = list.links.map { "<a href=\"#\(textAnchor($0.id))\">\(escape($0.name))</a>" }
+            parts.append("<p class=\"links\"><span>\(escape(list.title))</span> \(links.joined(separator: ", "))</p>")
         }
         return parts.joined(separator: "\n")
     }
@@ -154,41 +153,17 @@ enum PlayerPage {
         """
     }
 
-    private static func segments(_ clock: PlayerNotes.Clock) -> String {
-        let filled = clock.fills.prefix(clock.segments).map { "<i class=\"\($0.rawValue)\"></i>" }
-        let empty = Array(repeating: "<i></i>", count: max(0, clock.segments - filled.count))
-        return "<span class=\"segments\" role=\"img\" aria-label=\"\(clock.fills.count) of \(clock.segments) filled\">"
-            + (filled + empty).joined() + "</span>"
-    }
-
-    private static func progress(_ clock: PlayerNotes.Clock) -> String {
-        let successes = clock.fills.count { $0 == .success }
-        let failures = clock.fills.count - successes
-        return "\(clock.fills.count) of \(clock.segments) filled: \(successes) success, \(failures) failure"
+    /// Where a track stands, with a bar when it has segments.
+    private static func meter(_ progress: PlayerNotes.Progress) -> String {
+        let bar = progress.segments.map { filled, total in
+            let cells = (0..<total).map { $0 < filled ? "<i class=\"on\"></i>" : "<i></i>" }
+            return "<span class=\"segments\" aria-hidden=\"true\">\(cells.joined())</span>"
+        }
+        return "<span class=\"meter\">\(bar ?? "")<span>\(escape(progress.summary))</span></span>"
     }
 
     private static func excerpt(_ entry: PlayerNotes.Entry) -> String {
-        let text = entry.text.map { span in
-            switch span {
-            case .text(let text): text
-            case .link(_, let name): name
-            }
-        }.joined()
-        return text.isEmpty ? entry.detail ?? "" : String(text.prefix(140))
-    }
-
-    /// Several links in one value are a list. Text with links in it is not.
-    private static func linkSeparator(_ spans: [PlayerNotes.Span]) -> String {
-        spans.allSatisfy { if case .link = $0 { true } else { false } } ? ", " : ""
-    }
-
-    private static func html(_ spans: [PlayerNotes.Span], separator: String = "") -> String {
-        spans.map { span in
-            switch span {
-            case .text(let text): escape(text)
-            case .link(let id, let name): "<a href=\"#\(textAnchor(id))\">\(escape(name))</a>"
-            }
-        }.joined(separator: separator)
+        entry.text.isEmpty ? entry.detail ?? "" : String(entry.text.prefix(140))
     }
 
     private static func anchor(_ id: UUID) -> String { "e-\(id.uuidString)" }

@@ -180,7 +180,7 @@ Everything that goes stays in the git history at `5dd7f1c`.
 1. **Safe base (done).** *Done when the suite runs without crashing.*
 2. **Share model (A) (done).** *Done when tests show that nothing reaches a player unless it was shared with them.*
 3. **Links, server and player page (B, C, D) (built, not yet tried on phones).** *Done when an iPhone and an Android phone join by QR code, receive different secrets, catch up after being locked, and save notes that open with Wi-Fi off. Run it once hosted from a Mac and once from an iPad.*
-4. **Reorganise.** Put the new models in place, remove what goes, and fit the existing calendar, thread, track and handout screens and the player page to them. *Done when the app builds with no unused files, and the privacy tests pass on the new models.*
+4. **Reorganise (done).** Put the new models in place, remove what goes, and fit the existing calendar, thread, track and handout screens and the player page to them. *Done when the app builds with no unused files, and the privacy tests pass on the new models.*
 5. **The bank (E).** *Done when an idea can go from typing to a shared handout without leaving the screen, a pasted document becomes separate notes, and a note written on an iPhone turns up on the iPad.*
 6. **Players and stats (G).** *Done when a GM with no stats and a GM with six both have a screen that suits them.*
 7. **Table screen (H).** *Done when a GM can run a mock session from it alone.*
@@ -212,7 +212,7 @@ Still to test with your own devices, to finish step 3:
 
 - An iPhone and an Android phone joining over Wi-Fi, being locked for a while, and catching up.
 - Saving from the page in Safari and in Chrome on Android, which has [tightened its rules on insecure downloads](https://blog.chromium.org/2020/02/protecting-users-from-insecure.html). If a browser refuses, the GM can send the file with Send Notes.
-- Hosting from a Mac. The build has the permission it needs, but nobody has hosted from it yet.
+- Hosting from a Mac to phones. A test copy on this Mac served a page and a saved file to the same Mac, and refused a wrong link.
 - Hosting from a physical iPad, including Split View beside a rulebook.
 
 The share model, checked by 60 automated tests and by hand on an iPad simulator:
@@ -220,7 +220,20 @@ The share model, checked by 60 automated tests and by hand on an iPad simulator:
 - New items of every kind stay with the GM, and so does anything whose visibility setting is damaged.
 - Imported pictures are shrunk to 2048 pixels and lose their location data.
 
-Syncing the new fields through iCloud, and running the new version on a Mac, are untested.
+Syncing the new fields through iCloud is untested.
+
+Step 4, on 25 December 2026: 57 tests pass and both apps build without warnings from Quill's code. Five privacy rules were broken on purpose in a copy, and the tests caught each one.
+
+- Every section was used by hand on an iPad simulator, and the main ones in a narrow window on an iPhone simulator.
+- The player page was read in a browser at 375 and 1280 pixels wide while the iPad hosted. Changes arrived without losing the reader's place, and unsharing a track removed it from an open page.
+- On the Mac, each screen and most sheets were looked at on sample data, mostly in dark mode. Nobody has clicked through the Mac app yet, because macOS did not let Claude control it.
+
+Left over for the clean-up step:
+
+- The calendar's repeating cycles have no editor.
+- The January to December calendar has no leap years and always starts on a Monday, so its weekdays don't match actual dates. There is no way to choose the weekday of the first day.
+- Changes to something already shared reach players letter by letter as the GM types.
+- `Info.plist` still declares a `.quill` document type that nothing opens.
 
 ## Limits of a page served by the GM
 

@@ -13,190 +13,128 @@ struct SharingTests {
     let campaign: Campaign
     let ana: Player
     let ben: Player
-    let secrets: TraitGroup
-    let truth: PropertyDefinition
-    let vex: EntityInstance
-    let mo: EntityInstance
-    let thread: StoryThread
-    let clock: ProgressClock
     let event: CalendarEvent
-    let mechanic: ResolutionMechanic
+    let thread: StoryThread
+    let track: Track
     let letter: Handout
 
-    /// One of everything, made the way the app makes it. Every piece of text
-    /// contains "secret", so a leak shows up in the raw payload.
+    private var shareable: [any Shareable] { [event, thread, track, letter] }
+
+    /// One of everything, linked together the way the app does it. Every
+    /// piece of text contains "secret", so a leak shows up on the page.
     init() throws {
         context = try TestStore.context()
         campaign = Campaign(name: "Ironvale", description: "secret plot")
+        context.insert(campaign)
         campaign.calendarSystem = .gregorian(startingYear: 1200)
         campaign.calendarSystem?.currentEpochDay = 4242
-        context.insert(campaign)
 
         ana = Player(name: "Ana")
         ben = Player(name: "Ben")
         for player in [ana, ben] { context.insert(player); player.campaign = campaign }
+        ben.characterName = "secret identity"
 
-        secrets = TraitGroup(name: "secret section", description: "secret section notes")
-        context.insert(secrets)
-        secrets.campaign = campaign
-        truth = PropertyDefinition(name: "secret property", type: .text, description: "secret property notes")
-        context.insert(truth)
-        truth.traitGroup = secrets
-
-        let type = EntityType(name: "secret type", description: "secret type notes")
-        context.insert(type)
-        type.campaign = campaign
-        type.attach(secrets)
-
-        vex = EntityInstance(name: "secret Vex", entityType: type, campaign: campaign)
-        mo = EntityInstance(name: "secret Mo", entityType: type, campaign: campaign)
-        for entity in [vex, mo] {
-            context.insert(entity)
-            entity.instanceDescription = "secret description"
-            entity.gmNotes = "GM's own note"
-            entity.getOrCreateValue(for: truth).textValue = "secret value"
-        }
-
-        thread = StoryThread(name: "secret thread")
-        clock = ProgressClock(name: "secret clock", description: "secret clock notes", thread: thread)
-        let eventType = EventType(name: "secret event type", iconName: "star", colorHex: "#000000", sortOrder: 0)
-        event = CalendarEvent(name: "secret event", startEpochDay: 7, eventType: eventType)
-        mechanic = ResolutionMechanic(name: "secret mechanic")
+        event = CalendarEvent(name: "secret event", text: "secret event text", startEpochDay: 7)
+        thread = StoryThread(name: "secret thread", text: "secret thread text")
+        track = Track(name: "secret track", limit: 8)
+        track.text = "secret track text"
         letter = Handout(name: "secret letter", text: "secret letter text")
-        context.insert(thread); context.insert(clock); context.insert(eventType)
-        context.insert(event); context.insert(mechanic); context.insert(letter)
-        thread.campaign = campaign
-        clock.campaign = campaign
-        eventType.campaign = campaign
+        let tag = Quill.Tag(name: "secret cult")
+        let note = Note(text: "secret idea\nsecret detail")
+        let stat = Stat(name: "secret stat")
+        let value = StatValue(words: "secret value")
+        for item in [event, thread, track, letter, tag, note, stat, value] as [any PersistentModel] { context.insert(item) }
+
         event.campaign = campaign
-        mechanic.campaign = campaign
+        thread.campaign = campaign
+        track.campaign = campaign
         letter.campaign = campaign
-        thread.addCastMember(vex)
-        event.linkEntity(vex)
-        event.linkThread(thread)
+        tag.campaign = campaign
+        note.campaign = campaign
+        stat.campaign = campaign
+        value.stat = stat
+        value.player = ana
+
+        track.thread = thread
+        event.threads = [thread]
+        letter.owner = .event(event)
+        note.events = [event]
+        note.threads = [thread]
+        note.tracks = [track]
+        note.handouts = [letter]
+        event.tags = [tag]
+        thread.tags = [tag]
+        letter.tags = [tag]
+        track.move(by: 1)?.reason = "secret reason"
         try context.save()
     }
 
-    private func raw(for player: Player) throws -> String {
-        String(decoding: try PushSerializer.serialize(campaign: campaign, for: player.id), as: UTF8.self)
+    /// Everything the player's browser is ever given.
+    private func page(for player: Player) -> String {
+        PlayerPage.live(PlayerNotes(campaign: campaign, player: player), path: "/\(player.linkToken)")
+            + PlayerPage.saved(campaign: campaign, player: player)
     }
 
-    private func push(for player: Player) throws -> PayloadV2.Push {
-        try PayloadV2.decode(try PushSerializer.serialize(campaign: campaign, for: player.id))
-    }
-
-    private func share(_ item: some Shareable, with audience: Audience) {
+    private func share(_ item: any Shareable, with audience: Audience) {
         ShareService.setAudience(audience, for: item, in: campaign, context: context)
     }
 
     // MARK: Defaults
 
-    @Test func newItemsStayWithTheGM() throws {
-        let payload = try raw(for: ana)
-        #expect(!payload.contains("secret"))
-        #expect(!payload.contains("GM's own note"))
-        #expect(!payload.contains("4242"))
+    @Test func newItemsStayWithTheGM() {
+        #expect(!page(for: ana).contains("secret"))
     }
 
-    @Test func unreadableSettingsStayWithTheGM() throws {
-        let junk = Data("not a setting".utf8)
-        secrets.audience = .party
-        for item in [vex, mo] { item.audienceData = junk }
-        thread.audienceData = junk
-        clock.audienceData = junk
-        event.audienceData = junk
-        mechanic.audienceData = junk
-        letter.audienceData = junk
-        #expect(try !raw(for: ana).contains("secret"))
-    }
-
-    @Test func unreadableSectionSettingsHideTheSection() throws {
-        secrets.audience = .party
-        vex.audience = .party
-        #expect(try raw(for: ana).contains("secret value"))
-        vex.audienceOverridesData = Data("not a setting".utf8)
-        #expect(try !raw(for: ana).contains("secret value"))
+    @Test func unreadableSettingsStayWithTheGM() {
+        for item in shareable { item.audienceData = Data("not a setting".utf8) }
+        #expect(!page(for: ana).contains("secret"))
     }
 
     // MARK: Sharing one thing
 
-    @Test func eachItemReachesOnlyItsPlayer() throws {
-        func check(_ item: some Shareable) throws {
+    @Test func eachItemReachesOnlyItsPlayer() {
+        for item in shareable {
             share(item, with: .only([ana.id]))
-            #expect(try raw(for: ana).contains(item.name), "\(item.name) should reach Ana")
-            #expect(try !raw(for: ben).contains("secret"), "\(item.name) should not reach Ben")
+            #expect(page(for: ana).contains(item.name), "\(item.name) should reach Ana")
+            #expect(page(for: ana).contains(item.text), "\(item.text) should reach Ana")
+            #expect(!page(for: ben).contains("secret"), "\(item.name) should not reach Ben")
+            for other in shareable where other.id != item.id {
+                #expect(!page(for: ana).contains(other.name), "\(item.name) named \(other.name)")
+                #expect(!page(for: ana).contains(other.id.uuidString), "\(item.name) hinted at \(other.name)")
+            }
             share(item, with: .gmOnly)
-            #expect(try !raw(for: ana).contains("secret"), "\(item.name) should be taken back")
+            #expect(!page(for: ana).contains("secret"), "\(item.name) should be taken back")
         }
-        try check(vex)
-        try check(thread)
-        try check(clock)
-        try check(event)
-        try check(mechanic)
-        try check(letter)
     }
 
-    @Test func sharingAnEntityKeepsItsSectionsAndNotesBack() throws {
-        share(vex, with: .party)
-        let payload = try raw(for: ana)
-        #expect(payload.contains("secret Vex"))
-        #expect(payload.contains("secret description"))
-        #expect(!payload.contains("GM's own note"))
-        #expect(!payload.contains("secret section"))
-        #expect(!payload.contains("secret property"))
-        #expect(!payload.contains("secret value"))
-        #expect(!payload.contains("secret type notes"))
+    @Test func someThingsAreNeverShown() {
+        for item in shareable { share(item, with: .party) }
+        let page = page(for: ana)
+        #expect(page.contains("secret thread"))
+        for hidden in ["secret cult", "secret idea", "secret detail", "secret reason", "secret plot",
+                       "secret stat", "secret value", "secret identity"] {
+            #expect(!page.contains(hidden), "\(hidden) was shown")
+        }
     }
 
-    @Test func aSectionCanBeSharedOnOneEntity() throws {
-        share(vex, with: .party)
-        share(mo, with: .party)
-        ShareService.setAudience(.only([ana.id]), forSection: secrets, on: vex, in: campaign, context: context)
-
-        let push = try push(for: ana)
-        #expect(push.traitGroups.map(\.name) == ["secret section"])
-        #expect(push.entities.first { $0.name == "secret Vex" }?.values.map(\.textValue) == ["secret value"])
-        #expect(push.entities.first { $0.name == "secret Mo" }?.values.isEmpty == true)
-        #expect(try !raw(for: ben).contains("secret section"))
-    }
-
-    @Test func aSharedSectionOnAHiddenEntityStaysHidden() throws {
-        ShareService.setAudience(.party, forSection: secrets, on: vex, in: campaign, context: context)
-        #expect(try !raw(for: ana).contains("secret"))
-    }
-
-    @Test func linkedNamesOfHiddenEntitiesAreRemoved() throws {
-        letter.text = "Signed by [[entity:\(vex.id.uuidString)|the masked duke]]"
-        share(letter, with: .party)
-        #expect(try push(for: ana).handouts.first?.text == "Signed by (unknown)")
-        #expect(try !raw(for: ana).contains(vex.id.uuidString))
-        share(vex, with: .party)
-        #expect(try push(for: ana).handouts.first?.text == "Signed by the masked duke")
-    }
-
-    @Test func aHandoutNamesItsOwnerOnlyWhenThatIsShared() throws {
-        letter.owner = .entity(vex)
-        share(letter, with: .party)
-        #expect(try push(for: ana).handouts.first?.entityID == nil)
-        share(vex, with: .party)
-        #expect(try push(for: ana).handouts.first?.entityID == vex.id.uuidString)
-    }
-
-    @Test func theDateIsSentOnlyWhenShared() throws {
-        #expect(try push(for: ana).calendar?.currentEpochDay == nil)
+    @Test func theDateIsShownOnlyWhenShared() throws {
+        let date = try #require(campaign.calendarSystem?.displayString(forEpochDay: 4242))
+        #expect(!page(for: ana).contains(date))
         campaign.calendarSystem?.isDateShared = true
-        #expect(try push(for: ana).calendar?.currentEpochDay == 4242)
+        #expect(page(for: ana).contains(date))
     }
 
-    @Test func archivedItemsAreNotSent() throws {
-        share(letter, with: .party)
-        letter.isArchived = true
-        #expect(try !raw(for: ana).contains("secret"))
+    @Test func archivedItemsAreNotShown() {
+        for item in shareable {
+            share(item, with: .party)
+            item.isArchived = true
+        }
+        #expect(!page(for: ana).contains("secret"))
     }
 
     // MARK: History
 
-    @Test func historyRecordsWhoGainedAndLostAccess() throws {
+    @Test func historyRecordsWhoGainedAndLostAccess() {
         share(letter, with: .only([ana.id]))
         share(letter, with: .party)
         share(letter, with: .only([ben.id]))
@@ -205,12 +143,6 @@ struct SharingTests {
 
         let lines = campaign.shareHistory.reversed().map { "\($0.isTakenBack ? "-" : "+")\($0.audience.names(in: campaign))" }
         #expect(lines == ["+Ana", "+Ben", "-Ana", "-Ben"])
-    }
-
-    @Test func aSectionsUsualSettingRecordsOnlySharedEntities() throws {
-        share(vex, with: .party)
-        ShareService.setUsualAudience(.party, forSection: secrets, in: campaign, context: context)
-        #expect(campaign.shareHistory.map(\.itemName) == ["secret Vex: secret section", "secret Vex"])
     }
 
     @Test func undoTakesBackTheShareAndItsHistory() throws {
@@ -222,18 +154,9 @@ struct SharingTests {
         #expect(try context.fetch(FetchDescriptor<ShareRecord>()).isEmpty)
     }
 
-    @Test func deletingAnOwnerKeepsItsHandouts() throws {
-        letter.owner = .entity(vex)
-        try context.save()
-        context.delete(vex)
-        try context.save()
-        #expect(campaign.allHandouts.map(\.name) == ["secret letter"])
-        #expect(letter.owner == nil)
-    }
+    // MARK: Pictures
 
-    // MARK: Images
-
-    @Test func importedImagesAreShrunkAndLoseTheirLocation() throws {
+    @Test func importedPicturesAreShrunkAndLoseTheirLocation() throws {
         let canvas = try #require(CGContext(data: nil, width: 3000, height: 1500, bitsPerComponent: 8, bytesPerRow: 0,
                                             space: CGColorSpaceCreateDeviceRGB(),
                                             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))

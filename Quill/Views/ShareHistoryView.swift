@@ -6,19 +6,22 @@ struct ShareHistoryView: View {
 
     var body: some View {
         let history = campaign.shareHistory
-        List(history, id: \.id) { record in
-            HStack(alignment: .firstTextBaseline) {
-                VStack(alignment: .leading) {
-                    Text(record.itemName)
-                    Label(summary(of: record), systemImage: record.isTakenBack ? "eye.slash" : "eye")
-                        .font(.caption).foregroundStyle(.secondary)
+        Form {
+            ForEach(history) { record in
+                HStack(alignment: .firstTextBaseline) {
+                    VStack(alignment: .leading) {
+                        Text(record.itemName)
+                        Label(summary(of: record), systemImage: record.isTakenBack ? "eye.slash" : "eye")
+                            .font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Text(record.date, format: .dateTime.day().month().hour().minute())
+                        .font(.subheadline).foregroundStyle(.secondary)
                 }
-                Spacer()
-                Text(record.date, format: .dateTime.day().month().hour().minute())
-                    .font(.caption).foregroundStyle(.secondary)
+                .accessibilityElement(children: .combine)
             }
-            .accessibilityElement(children: .combine)
         }
+        .formStyle(.grouped)
         .navigationTitle("Sharing History")
         .overlay {
             if history.isEmpty {

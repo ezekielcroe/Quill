@@ -30,7 +30,7 @@ struct HostSessionView: View {
     private var startSection: some View {
         Section {
             if campaign.activePlayers.isEmpty {
-                Button("Add Players", systemImage: "person.badge.plus") { router.setRoot(.roster) }
+                Button("Add Players", systemImage: "person.badge.plus") { router.root = .players }
             } else {
                 Button("Start Hosting", systemImage: "antenna.radiowaves.left.and.right") { host.start(campaign) }
             }
@@ -96,7 +96,7 @@ struct HostSessionView: View {
                 .buttonStyle(.row)
             }
             if campaign.activePlayers.isEmpty {
-                Button("Add Players", systemImage: "person.badge.plus") { router.setRoot(.roster) }
+                Button("Add Players", systemImage: "person.badge.plus") { router.root = .players }
             }
         }
     }
@@ -154,8 +154,9 @@ struct PlayerCodeView: View {
                 }
             }
         }
-        .confirmationDialog("Reset \(player.name)'s link?", isPresented: $isConfirmingReset, titleVisibility: .visible) {
+        .alert("Reset \(player.name)'s link?", isPresented: $isConfirmingReset) {
             Button("Reset Link", role: .destructive, action: resetLink)
+            Button("Cancel", role: .cancel) {}
         } message: {
             Text("The old link stops working at once, and \(player.name) scans a new code.")
         }

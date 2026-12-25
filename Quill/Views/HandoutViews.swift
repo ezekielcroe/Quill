@@ -8,43 +8,44 @@ import UniformTypeIdentifiers
 struct HandoutListView: View {
     let campaign: Campaign
 
-    @Environment(Router.self) private var router
-    @Environment(\.modelContext) private var modelContext
-    @State private var showArchived = false
+    @State private var isShowingArchived = false
 
     var body: some View {
-        List {
-            section("Not Shared Yet", handouts.filter { $0.audience.kind == .gmOnly })
-            section("Shared", handouts.filter { $0.audience.kind != .gmOnly })
+        let handouts = campaign.allHandouts
+            .filter { isShowingArchived || !$0.isArchived }
+            .sorted { $0.modifiedAt > $1.modifiedAt }
+        Form {
+            HandoutListSection(title: "Not shared yet", handouts: handouts.filter { $0.audience.kind == .gmOnly }, campaign: campaign)
+            HandoutListSection(title: "Shared", handouts: handouts.filter { $0.audience.kind != .gmOnly }, campaign: campaign)
         }
+        .formStyle(.grouped)
         .navigationTitle("Handouts")
         .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                NewHandoutButton(owner: nil, campaign: campaign)
-            }
-            ToolbarItem {
-                Toggle("Archived", systemImage: "archivebox", isOn: $showArchived)
+            ToolbarItem(placement: .primaryAction) { NewHandoutButton(owner: nil, campaign: campaign) }
+            ToolbarItem(placement: .secondaryAction) {
+                Toggle("Show Archived", systemImage: "archivebox", isOn: $isShowingArchived)
             }
         }
         .overlay {
             if handouts.isEmpty {
-                EmptyHint(icon: "doc.text.image", title: "No handouts",
-                          message: "Letters, clues and maps to show your players. Add one with the + button.")
+                EmptyHint(icon: "doc.text.image", title: "No handouts yet",
+                          message: "Make letters, clues and maps ahead of time, then share them when the moment comes.") {
+                    NewHandoutButton(owner: nil, campaign: campaign)
+                }
             }
         }
     }
+}
 
-    private var handouts: [Handout] {
-        campaign.allHandouts
-            .filter { showArchived || !$0.isArchived }
-            .sorted { $0.modifiedAt > $1.modifiedAt }
-    }
+private struct HandoutListSection: View {
+    let title: String
+    let handouts: [Handout]
+    let campaign: Campaign
 
-    @ViewBuilder
-    private func section(_ title: String, _ handouts: [Handout]) -> some View {
+    var body: some View {
         if !handouts.isEmpty {
             Section(title) {
-                ForEach(handouts, id: \.id) { HandoutRow(handout: $0, campaign: campaign, showsOwner: true) }
+                ForEach(handouts) { HandoutRow(handout: $0, campaign: campaign, showsOwner: true) }
             }
         }
     }
@@ -56,61 +57,46 @@ struct HandoutRow: View {
     var showsOwner = false
 
     @Environment(Router.self) private var router
-    @Environment(\.modelContext) private var modelContext
 
     var body: some View {
         HStack {
             Button {
-                router.navigate(to: .handout(id: handout.id))
+                router.open(.handout(handout.id))
             } label: {
-                HStack {
+                HStack(spacing: 12) {
                     Image(systemName: handout.hasImage ? "photo" : "doc.text")
                         .foregroundStyle(.secondary)
-                    VStack(alignment: .leading) {
+                        .frame(width: 24)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
                         Text(handout.name)
                         if showsOwner, let owner = handout.owner {
-                            Text(owner.name).font(.caption).foregroundStyle(.secondary)
+                            Text(owner.name).font(.subheadline).foregroundStyle(.secondary)
                         }
+                        if handout.tags?.isEmpty == false { TagNames(tags: handout.tags ?? []) }
                     }
-                    if handout.isArchived {
-                        Image(systemName: "archivebox").font(.caption).foregroundStyle(.secondary)
-                    }
+                    if handout.isArchived { Text("Archived").font(.subheadline).foregroundStyle(.secondary) }
                 }
             }
             .buttonStyle(.row)
             ShareMenu(item: handout, campaign: campaign)
         }
-        .archiveDeleteMenu(
-            recordName: handout.name,
-            cascadeNote: "Deletes the handout and its image. Players can no longer open it.",
-            isArchived: handout.isArchived,
-            onArchive: {
-                modelContext.performUndoable(handout.isArchived ? "Unarchive Handout" : "Archive Handout") {
-                    handout.isArchived.toggle()
-                }
-            },
-            onDelete: {
-                modelContext.performUndoable("Delete Handout") { modelContext.delete(handout) }
-            }
-        )
+        .recordMenu(for: handout)
     }
 }
 
-/// The handouts attached to one entity, thread or event.
+/// The handouts attached to one thread or event.
 struct HandoutsSection: View {
     let handouts: [Handout]?
     let owner: Handout.Owner
     let campaign: Campaign
 
     var body: some View {
+        let attached = (handouts ?? []).filter { !$0.isArchived }.sorted { $0.createdAt < $1.createdAt }
         Section("Handouts") {
-            ForEach(attached, id: \.id) { HandoutRow(handout: $0, campaign: campaign) }
+            ForEach(attached) { HandoutRow(handout: $0, campaign: campaign) }
             NewHandoutButton(owner: owner, campaign: campaign)
         }
-    }
-
-    private var attached: [Handout] {
-        (handouts ?? []).filter { !$0.isArchived }.sorted { $0.createdAt < $1.createdAt }
     }
 }
 
@@ -125,14 +111,14 @@ struct NewHandoutButton: View {
     var body: some View {
         Button("New Handout", systemImage: "plus") { isNaming = true }
             .sheet(isPresented: $isNaming) {
-                NamePromptSheet(title: "New Handout") { name in
+                NameSheet(title: "New Handout") { name in
                     let handout = Handout(name: name)
-                    modelContext.performUndoable("Create Handout") {
+                    modelContext.performUndoable("Add Handout") {
                         modelContext.insert(handout)
                         handout.campaign = campaign
                         handout.owner = owner
                     }
-                    router.navigate(to: .handout(id: handout.id))
+                    router.open(.handout(handout.id))
                 }
             }
     }
@@ -141,25 +127,20 @@ struct NewHandoutButton: View {
 // MARK: - Detail
 
 struct HandoutDetailView: View {
-    @Bindable var handout: Handout
+    let handout: Handout
     let campaign: Campaign
 
-    @Environment(\.modelContext) private var modelContext
     @State private var isAttaching = false
 
     var body: some View {
         Form {
             Section {
-                TextField("Name", text: edited(\.name))
-                    .font(.title3.bold())
-                LabeledContent("Visibility") { ShareMenu(item: handout, campaign: campaign) }
-                LabeledContent("Attached to") {
-                    Button(handout.owner?.name ?? "Nothing") { isAttaching = true }
+                RecordHeader(record: handout, campaign: campaign)
+                LabeledContent("Belongs to") {
+                    Button(handout.owner?.name ?? "Nothing") { isAttaching = true }.buttonStyle(.borderless)
                 }
             }
-            Section("Text") {
-                TextEditor(text: edited(\.text)).frame(minHeight: 120)
-            }
+            RecordTextSection(record: handout)
             HandoutImageSection(handout: handout)
         }
         .formStyle(.grouped)
@@ -167,14 +148,6 @@ struct HandoutDetailView: View {
         .sheet(isPresented: $isAttaching) {
             AttachHandoutSheet(handout: handout, campaign: campaign)
         }
-        .onDisappear {
-            if modelContext.hasChanges { try? modelContext.save() }
-        }
-    }
-
-    private func edited(_ keyPath: ReferenceWritableKeyPath<Handout, String>) -> Binding<String> {
-        Binding(get: { handout[keyPath: keyPath] },
-                set: { handout[keyPath: keyPath] = $0; handout.touch() })
     }
 }
 
@@ -188,16 +161,18 @@ struct HandoutImageSection: View {
     @State private var errorMessage: String?
 
     var body: some View {
-        Section("Image") {
+        Section("Picture") {
             if let data = handout.imageData, let image = Image(imageData: data, label: handout.name) {
                 image.resizable().scaledToFit().frame(maxHeight: 320)
-                Button("Remove Image", systemImage: "trash", role: .destructive) { setImage(nil) }
             }
             PhotosPicker(selection: $photo, matching: .images) {
                 Label("Choose from Photos", systemImage: "photo.on.rectangle")
             }
             Button("Choose File", systemImage: "folder") { isChoosingFile = true }
-            if isLoading { ProgressView("Preparing image…") }
+            if handout.hasImage {
+                Button("Remove Picture", systemImage: "trash", role: .destructive) { setImage(nil) }
+            }
+            if isLoading { ProgressView("Preparing picture…") }
             if let errorMessage {
                 Label(errorMessage, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
             }
@@ -226,14 +201,14 @@ struct HandoutImageSection: View {
         guard let original = try? await read(),
               let jpeg = await Task.detached(operation: { ImageImport.jpeg(from: original) }).value
         else {
-            errorMessage = "That image couldn't be opened. Try a JPEG, PNG or HEIC file."
+            errorMessage = "That picture couldn't be opened. Try a JPEG, PNG or HEIC file."
             return
         }
         setImage(jpeg)
     }
 
     private func setImage(_ data: Data?) {
-        modelContext.performUndoable(data == nil ? "Remove Image" : "Add Image") {
+        modelContext.performUndoable(data == nil ? "Remove Picture" : "Add Picture") {
             handout.setImage(data)
             handout.touch()
         }
@@ -253,12 +228,17 @@ struct AttachHandoutSheet: View {
     var body: some View {
         NavigationStack {
             List {
-                if handout.owner != nil {
-                    Button("Detach from \(handout.owner?.name ?? "")", role: .destructive) { attach(nil) }
+                if let owner = handout.owner {
+                    Button("Detach from \(owner.name)", role: .destructive) { attach(nil) }
                 }
-                section("Entities", campaign.allEntityInstances.filter { !$0.isArchived }.map(Handout.Owner.entity))
-                section("Threads", campaign.allThreads.filter { !$0.isArchived }.map(Handout.Owner.thread))
-                section("Events", campaign.allEvents.filter { !$0.isArchived }.map(Handout.Owner.event))
+                OwnerSection(title: "Threads", owners: matches(campaign.allThreads).map(Handout.Owner.thread), onSelect: attach)
+                OwnerSection(title: "Events", owners: matches(campaign.allEvents).map(Handout.Owner.event), onSelect: attach)
+            }
+            .overlay {
+                if campaign.allThreads.isEmpty && campaign.allEvents.isEmpty {
+                    EmptyHint(icon: "link", title: "Nothing to attach it to yet",
+                              message: "Add a thread or an event first. A handout can also stay on its own.")
+                }
             }
             .searchable(text: $searchText)
             .navigationTitle("Attach Handout")
@@ -273,18 +253,10 @@ struct AttachHandoutSheet: View {
         #endif
     }
 
-    @ViewBuilder
-    private func section(_ title: String, _ owners: [Handout.Owner]) -> some View {
-        let matches = owners
-            .filter { searchText.isEmpty || $0.name.localizedCaseInsensitiveContains(searchText) }
-            .sorted { $0.name < $1.name }
-        if !matches.isEmpty {
-            Section(title) {
-                ForEach(matches, id: \.id) { owner in
-                    Button(owner.name) { attach(owner) }
-                }
-            }
-        }
+    private func matches<Item: Shareable>(_ items: [Item]) -> [Item] {
+        items
+            .filter { !$0.isArchived && (searchText.isEmpty || $0.name.localizedStandardContains(searchText)) }
+            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
     private func attach(_ owner: Handout.Owner?) {
@@ -293,5 +265,21 @@ struct AttachHandoutSheet: View {
             handout.touch()
         }
         dismiss()
+    }
+}
+
+private struct OwnerSection: View {
+    let title: String
+    let owners: [Handout.Owner]
+    let onSelect: (Handout.Owner) -> Void
+
+    var body: some View {
+        if !owners.isEmpty {
+            Section(title) {
+                ForEach(owners) { owner in
+                    Button(owner.name) { onSelect(owner) }.buttonStyle(.row)
+                }
+            }
+        }
     }
 }
