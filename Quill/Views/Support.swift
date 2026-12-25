@@ -19,6 +19,40 @@ extension ButtonStyle where Self == RowButtonStyle {
     static var row: RowButtonStyle { RowButtonStyle() }
 }
 
+/// A square that moves something up or down, such as a track or a stat.
+/// Holding it down keeps going.
+struct StepButton: View {
+    let title: String
+    let systemImage: String
+    let isEnabled: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(title, systemImage: systemImage, action: action)
+            .labelStyle(.iconOnly)
+            .buttonStyle(.step)
+            .buttonRepeatBehavior(.enabled)
+            .disabled(!isEnabled)
+    }
+}
+
+struct StepButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.body.weight(.medium))
+            .frame(minWidth: 28, minHeight: 28)
+            .tapTarget()
+            .background(.quaternary.opacity(configuration.isPressed ? 1 : 0.6), in: .rect(cornerRadius: 8))
+            .foregroundStyle(isEnabled ? AnyShapeStyle(.primary) : AnyShapeStyle(.tertiary))
+    }
+}
+
+extension ButtonStyle where Self == StepButtonStyle {
+    static var step: StepButtonStyle { StepButtonStyle() }
+}
+
 extension View {
     /// Room for a fingertip. A pointer needs less.
     func tapTarget() -> some View {
@@ -31,6 +65,16 @@ extension View {
 
     /// Room for a fingertip without making a one-line row taller.
     func rowTapTarget() -> some View { tapTarget().frame(height: 24) }
+
+    /// A menu shown as an icon at the end of a row.
+    func rowMenu() -> some View {
+        labelStyle(.iconOnly)
+            .menuStyle(.button)
+            .buttonStyle(.borderless)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .rowTapTarget()
+    }
 }
 
 // MARK: - Naming

@@ -10,11 +10,18 @@ struct PlayerNotes {
     let playerName: String
     /// The campaign's current date, when the GM shares it.
     let date: String?
+    /// This player's own stats, where the GM shows them.
+    let stats: [Stat]
     let groups: [Group]
 
     /// The entry shared with this player most recently.
     var latest: Entry? {
         groups.flatMap(\.entries).max { $0.sharedAt < $1.sharedAt }
+    }
+
+    struct Stat {
+        let name: String
+        let value: String
     }
 
     struct Group {
@@ -132,6 +139,9 @@ private struct Builder {
             campaignName: campaign.name,
             playerName: player.name,
             date: calendar.flatMap { $0.isDateShared ? $0.displayString(forEpochDay: $0.currentEpochDay) : nil },
+            stats: campaign.orderedStats.filter(\.isShared).compactMap { stat in
+                player.entry(for: stat).map { .init(name: stat.name, value: $0.text) }
+            },
             groups: groups.filter { !$0.entries.isEmpty }
         )
     }

@@ -130,7 +130,9 @@ struct PlayerCodeView: View {
                     .textSelection(.enabled)
             } else {
                 EmptyHint(icon: "qrcode", title: "No code right now",
-                          message: "Codes appear while you host and this device is on a network.")
+                          message: "Codes appear while you host and this device is on a network.") {
+                    if host.campaign == nil { Button("Start Hosting") { host.start(campaign) } }
+                }
             }
         }
         .padding(24)

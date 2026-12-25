@@ -96,32 +96,15 @@ struct TrackControls: View {
                 }
             } else {
                 HStack(spacing: 8) {
-                    Button("Move \(track.name) back", systemImage: "minus") { move(by: -1) }
-                        .disabled(track.amount == 0)
-                    Button("Move \(track.name) forward", systemImage: "plus") { move(by: 1) }
-                        .disabled(track.isComplete)
+                    StepButton(title: "Move \(track.name) back", systemImage: "minus", isEnabled: track.amount > 0) { move(by: -1) }
+                    StepButton(title: "Move \(track.name) forward", systemImage: "plus", isEnabled: !track.isComplete) { move(by: 1) }
                 }
             }
         }
-        .labelStyle(.iconOnly)
-        .buttonStyle(TrackButtonStyle())
     }
 
     private func move(by change: Int) {
         modelContext.performUndoable("Move Track") { _ = track.move(by: change) }
-    }
-}
-
-private struct TrackButtonStyle: ButtonStyle {
-    @Environment(\.isEnabled) private var isEnabled
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.body.weight(.medium))
-            .frame(minWidth: 28, minHeight: 28)
-            .tapTarget()
-            .background(.quaternary.opacity(configuration.isPressed ? 1 : 0.6), in: .rect(cornerRadius: 8))
-            .foregroundStyle(isEnabled ? AnyShapeStyle(.primary) : AnyShapeStyle(.tertiary))
     }
 }
 
@@ -150,7 +133,9 @@ private struct DicePool: View {
                 Label("Add Die", systemImage: "plus").frame(maxWidth: .infinity)
             }
         }
+        .labelStyle(.iconOnly)
         .menuStyle(.button)
+        .buttonStyle(.step)
         .menuIndicator(.hidden)
     }
 
@@ -373,15 +358,7 @@ private struct TrackStepRow: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             if !step.reason.isEmpty {
-                Toggle(isOn: $step.isReasonShared) {
-                    // A Label would take the form's own layout for icons.
-                    HStack(spacing: 6) {
-                        Image(systemName: step.isReasonShared ? "eye" : "eye.slash").accessibilityHidden(true)
-                        Text(step.isReasonShared ? "Shown to players" : "Show to players")
-                    }
-                }
-                .toggleStyle(.button)
-                .fixedSize()
+                ShownToPlayersToggle(isShown: $step.isReasonShared)
             }
         }
     }

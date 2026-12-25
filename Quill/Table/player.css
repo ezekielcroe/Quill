@@ -30,7 +30,7 @@ body {
   font: 400 1rem/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   overflow-wrap: anywhere;
 }
-h1, h2, h3, h4, p, ul { margin: 0; }
+h1, h2, h3, h4, p, ul, dl, dd { margin: 0; }
 h1, h2, h3, h4 { font-weight: 600; line-height: 1.2; text-wrap: balance; }
 h1 { font-size: 2.074rem; }
 h2 { font-size: 1.2rem; margin-bottom: 12px; }
@@ -69,7 +69,7 @@ a { color: var(--accent); text-underline-offset: 3px; }
   text-decoration: none;
 }
 /* Nothing to save, or nobody to save it from */
-.offline .button, body:not(:has(#latest)) .button { display: none; }
+.offline .button, body:not(:has(#latest, #stats)) .button { display: none; }
 
 /* Layout */
 main { width: 100%; max-width: 1280px; margin-inline: auto; padding: 24px 16px 48px; }
@@ -100,8 +100,15 @@ nav a {
 .columns { margin-top: 24px; }
 .columns > *, .groups > * { min-width: 0; }
 
+/* Stats */
+#stats { margin-top: 24px; }
+#stats dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); gap: 8px; }
+#stats div { padding: 8px 12px; }
+dt { color: var(--quiet); font-size: 0.875rem; line-height: 1.5; }
+dd { font-size: 1.2rem; font-weight: 600; line-height: 1.25; font-variant-numeric: tabular-nums; }
+
 /* Surfaces */
-.card, .list, .empty { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
+#stats div, .card, .list, .empty { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
 .list { overflow: hidden; }
 .card { padding: 16px; }
 .empty { margin-top: 24px; padding: 32px 16px; }

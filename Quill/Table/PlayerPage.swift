@@ -81,6 +81,7 @@ enum PlayerPage {
     private static func content(_ notes: PlayerNotes, source: (PlayerNotes.Picture) -> String?) -> String {
         let subtitle = ["Notes for \(notes.playerName)", notes.date].compactMap { $0 }.map { escape($0) }
         let header = "<header><h1>\(escape(notes.campaignName))</h1><p>\(subtitle.joined(separator: "<br>"))</p></header>"
+            + stats(notes.stats)
         guard let latest = notes.latest else {
             return header + """
             <section class="empty"><h2>Nothing shared yet</h2>
@@ -106,6 +107,12 @@ enum PlayerPage {
         <div class="groups">\(groups.joined(separator: "\n"))</div>
         </div>
         """
+    }
+
+    private static func stats(_ stats: [PlayerNotes.Stat]) -> String {
+        guard !stats.isEmpty else { return "" }
+        let items = stats.map { "<div><dt>\(escape($0.name))</dt><dd>\(escape($0.value))</dd></div>" }
+        return "<section id=\"stats\"><h2>Your stats</h2><dl>\(items.joined())</dl></section>"
     }
 
     private static func row(_ entry: PlayerNotes.Entry, source: (PlayerNotes.Picture) -> String?) -> String {

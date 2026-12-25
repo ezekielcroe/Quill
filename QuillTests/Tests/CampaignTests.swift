@@ -174,11 +174,7 @@ struct CampaignTests {
 
     @Test func deletingACampaignTakesEverything() throws {
         let player = add(Player(name: "Ana"), \.campaign)
-        let stat = add(Stat(name: "HP", kind: .pool), \.campaign)
-        let value = StatValue(number: 24, maximum: 31)
-        context.insert(value)
-        value.stat = stat
-        value.player = player
+        player.setEntry(StatEntry("24/31"), for: campaign.addStat(named: "HP"))
         campaign.calendarSystem = .gregorian()
         add(Track(name: "Ritual"), \.campaign).move(by: 1)
         for item in [add(CalendarEvent(name: "The bell"), \.campaign), add(StoryThread(name: "The cult"), \.campaign),

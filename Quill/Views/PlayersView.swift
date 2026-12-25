@@ -1,22 +1,36 @@
 import SwiftData
 import SwiftUI
 
-/// The people at the table.
+/// The people at the table, with whatever the GM tracks for them.
 struct PlayersView: View {
     let campaign: Campaign
 
     @Environment(\.modelContext) private var modelContext
     @State private var isAdding = false
+    @State private var shownPlayer: Player?
 
     var body: some View {
+        let players = campaign.activePlayers
+        let stats = campaign.orderedStats
         Form {
-            Section {
-                ForEach(campaign.activePlayers) { PlayerRow(player: $0, campaign: campaign) }
-            } footer: {
-                if !campaign.activePlayers.isEmpty {
-                    Text("Each player has a private link. Their code is on the Session screen while you host.")
+            if players.isEmpty {
+                EmptyHint(icon: "person.2", title: "No players yet",
+                          message: "Add the people at your table, then share things with each of them.") {
+                    Button("Add Player") { isAdding = true }
+                }
+                .listRowBackground(Color.clear)
+            } else {
+                Section {
+                    ForEach(players) { player in
+                        PlayerRow(player: player, campaign: campaign, stats: stats) { shownPlayer = player }
+                    }
+                } footer: {
+                    if !stats.isEmpty {
+                        Text("Type a number, 24/31, d8 or a few words. Typing -7 over a number takes 7 away. An empty box isn't tracked.")
+                    }
                 }
             }
+            StatsSection(campaign: campaign)
         }
         .formStyle(.grouped)
         .navigationTitle("Players")
@@ -34,13 +48,8 @@ struct PlayersView: View {
                 }
             }
         }
-        .overlay {
-            if campaign.activePlayers.isEmpty {
-                EmptyHint(icon: "person.2", title: "No players yet",
-                          message: "Add the people at your table, then share things with each of them.") {
-                    Button("Add Player") { isAdding = true }
-                }
-            }
+        .sheet(item: $shownPlayer) { player in
+            NavigationStack { PlayerCodeView(campaign: campaign, player: player) }
         }
     }
 }
@@ -48,25 +57,38 @@ struct PlayersView: View {
 private struct PlayerRow: View {
     @Bindable var player: Player
     let campaign: Campaign
+    let stats: [Stat]
+    let onShowCode: () -> Void
 
     @Environment(\.modelContext) private var modelContext
     @State private var isConfirming = false
 
     var body: some View {
-        HStack(spacing: 16) {
-            TextField("Player", text: $player.name).labelsHidden()
-            TextField("Character", text: $player.characterName, prompt: Text("Add a character")).labelsHidden()
-            Menu("More for \(player.name)", systemImage: "ellipsis.circle") {
-                SendNotesButton(campaign: campaign, player: player)
-                Button("Remove Player…", systemImage: "trash", role: .destructive) { isConfirming = true }
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    TextField("Player", text: $player.name)
+                        .font(.headline)
+                    TextField("Character", text: $player.characterName, prompt: Text("Add a character"))
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                .labelsHidden()
+                .textFieldStyle(.plain)
+                Button("Code for \(player.name)", systemImage: "qrcode", action: onShowCode)
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.borderless)
+                    .rowTapTarget()
+                Menu("More for \(player.name)", systemImage: "ellipsis.circle") {
+                    SendNotesButton(campaign: campaign, player: player)
+                    Button("Remove Player…", systemImage: "trash", role: .destructive) { isConfirming = true }
+                }
+                .rowMenu()
             }
-            .labelStyle(.iconOnly)
-            .menuStyle(.button)
-            .buttonStyle(.borderless)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .rowTapTarget()
+            if !stats.isEmpty { StatGrid(player: player, stats: stats) }
         }
+        .padding(.vertical, stats.isEmpty ? 0 : 4)
+        .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
         .alert("Remove \(player.name)?", isPresented: $isConfirming) {
             Button("Remove Player", role: .destructive) {
                 modelContext.performUndoable("Remove Player") { modelContext.delete(player) }

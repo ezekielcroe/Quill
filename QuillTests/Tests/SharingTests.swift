@@ -42,7 +42,7 @@ struct SharingTests {
         let tag = Quill.Tag(name: "secret cult")
         let note = Note(text: "secret idea\nsecret detail")
         let stat = Stat(name: "secret stat")
-        let value = StatValue(words: "secret value")
+        let value = StatValue(text: "secret value")
         for item in [event, thread, track, letter, tag, note, stat, value] as [any PersistentModel] { context.insert(item) }
 
         event.campaign = campaign

@@ -1,6 +1,28 @@
 import SwiftData
 import SwiftUI
 
+/// Shows one detail, such as a reason or a stat, to whoever may see the rest.
+struct ShownToPlayersToggle: View {
+    @Binding var isShown: Bool
+
+    @Environment(\.modelContext) private var modelContext
+
+    var body: some View {
+        // Open player pages follow saves, so hiding something saves at once.
+        Toggle(isOn: Binding(get: { isShown }, set: { newValue in
+            modelContext.performUndoable("Change Visibility") { isShown = newValue }
+        })) {
+            // A Label would take the form's own layout for icons.
+            HStack(spacing: 6) {
+                Image(systemName: isShown ? "eye" : "eye.slash").accessibilityHidden(true)
+                Text(isShown ? "Shown to players" : "Show to players")
+            }
+        }
+        .toggleStyle(.button)
+        .fixedSize()
+    }
+}
+
 /// Changes who can see something. The label names the players, so the GM can
 /// check who has seen it at a glance.
 struct ShareMenu<Item: Shareable>: View {

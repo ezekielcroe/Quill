@@ -82,7 +82,7 @@ One device hosts at a time. A GM can prep on a Mac and run the session from an i
 ### D. Player page
 - The newest share sits at the top, followed by the date and events, threads with their tracks, and handouts.
 - A track shows how far it has come and how far is left, along with anything the GM has shown about what moved it.
-- A player's own stats appear only if the GM turns that on for the campaign.
+- A player's own stats appear above everything else. The GM turns this on for each stat, so hit points can be shown while a hidden one stays hidden.
 - If the connection drops, the page keeps its contents and catches up when it reconnects.
 - Taking a share back removes it from the page, though the player may already have read it.
 
@@ -127,11 +127,12 @@ One model with three shapes covers the games on the list:
 Moving a track takes one tap. The GM can add a few words about what moved it. Those words stay with the GM unless they switch on **Show to players**.
 
 ### G. Players and stats
-The Players screen is a grid, with a row for each player and a column for each stat the GM has chosen. A GM who leaves character sheets to the players has no columns, and sees names, characters and codes.
+The Players screen has a row for each player, with a box for each stat the GM has chosen. The boxes line up from one player to the next and wrap onto another line when the screen is narrow. A GM who leaves character sheets to the players adds no stats, and sees names, characters and codes.
 
-- A stat is a plain number, a number out of a maximum, or a few words. Words cover dice such as d8.
-- Numbers change with one tap, here or on the Table screen.
-- A blank means the stat isn't tracked for that player.
+- A stat needs only a name. Its box takes a number, a number out of a maximum such as 24/31, a die such as d8, or a few words.
+- Numbers and dice change with one tap, here or on the Table screen. Typing -7 over a number takes 7 away.
+- An empty box means the stat isn't tracked for that player.
+- Stats are added, renamed, reordered, shown and deleted below the players, on the same screen.
 
 ### H. Table screen
 Sharing takes two taps: **Share**, then who receives it.
@@ -182,7 +183,7 @@ Everything that goes stays in the git history at `5dd7f1c`.
 3. **Links, server and player page (B, C, D) (built, not yet tried on phones).** *Done when an iPhone and an Android phone join by QR code, receive different secrets, catch up after being locked, and save notes that open with Wi-Fi off. Run it once hosted from a Mac and once from an iPad.*
 4. **Reorganise (done).** Put the new models in place, remove what goes, and fit the existing calendar, thread, track and handout screens and the player page to them. *Done when the app builds with no unused files, and the privacy tests pass on the new models.*
 5. **The bank (E) (built, iCloud not yet tried).** *Done when an idea can go from typing to a shared handout without leaving the screen, a pasted document becomes separate notes, and a note written on an iPhone turns up on the iPad.*
-6. **Players and stats (G).** *Done when a GM with no stats and a GM with six both have a screen that suits them.*
+6. **Players and stats (G) (done).** *Done when a GM with no stats and a GM with six both have a screen that suits them.*
 7. **Table screen (H).** *Done when a GM can run a mock session from it alone.*
 8. **Starter sets (I),** beginning with D&D and Call of Cthulhu. *Done when a new campaign is ready to use from its first screen.*
 9. **Clean-up.** Run `/deslopify` and a VectorLab audit over the whole app. *Done when every archived item can be restored and every screen passes.*
@@ -237,6 +238,12 @@ Step 5, on 25 December 2026: 71 tests pass, 14 of them on the bank, and both app
 - On the Mac, the new screens were looked at on sample data in light mode. Clicking through them is still to do.
 
 Still to test with your own devices, to finish step 5: a note written on an iPhone turning up on the iPad through iCloud.
+
+Step 6, on 25 December 2026: 82 tests pass, 11 of them on stats, and both apps build without warnings from Quill's code. Two privacy rules were added, that a stat stays hidden until the GM shows it and that nobody sees another player's value. All seven rules were broken one at a time in a copy, and the tests caught each one.
+
+- On an iPad simulator, stats were added, renamed, reordered and deleted, and values were tapped, typed, subtracted and cleared, in portrait and landscape.
+- While the iPad hosted, two players' pages were read in a browser. A tap on HP, and hiding HP, each reached an open page in under half a second. The saved copy holds the same stats as the page.
+- On the Mac, a campaign with six stats and one with none were looked at on sample data in light mode. Clicking through them is still to do.
 
 Left over for the clean-up step:
 

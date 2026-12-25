@@ -5,51 +5,85 @@ import SwiftData
 /// can have none.
 @Model
 final class Stat {
-    enum Kind: String, CaseIterable, Identifiable {
-        /// A plain number.
-        case number
-        /// A number out of a maximum.
-        case pool
-        /// A few words, which also covers dice such as d8.
-        case words
-        var id: Self { self }
-    }
-
     var id: UUID = UUID()
     var name: String = ""
-    var kindRaw: String = Kind.number.rawValue
     var sortOrder: Int = 0
+    /// Lets each player see their own value. Nobody sees anyone else's.
+    var isShared: Bool = false
 
     var campaign: Campaign?
 
     @Relationship(deleteRule: .cascade, inverse: \StatValue.stat)
     var values: [StatValue]?
 
-    var kind: Kind { Kind(rawValue: kindRaw) ?? .number }
-
-    init(name: String, kind: Kind = .number, sortOrder: Int = 0) {
+    init(name: String, sortOrder: Int = 0) {
         self.id = UUID()
         self.name = name
-        self.kindRaw = kind.rawValue
         self.sortOrder = sortOrder
     }
 }
 
-/// One player's value for one stat. A player without one isn't tracked.
+/// One player's value for one stat, as the GM typed it. A player without one
+/// isn't tracked.
 @Model
 final class StatValue {
     var id: UUID = UUID()
-    var number: Int = 0
-    var maximum: Int = 0
-    var words: String = ""
+    var text: String = ""
 
     var stat: Stat?
     var player: Player?
 
-    init(number: Int = 0, maximum: Int = 0, words: String = "") {
+    init(text: String) {
         self.id = UUID()
-        self.number = number
-        self.maximum = maximum
-        self.words = words
+        self.text = text
+    }
+}
+
+// MARK: - A player's values
+
+extension Player {
+    func entry(for stat: Stat) -> StatEntry? { value(for: stat).flatMap { StatEntry($0.text) } }
+
+    /// Nil stops tracking the stat for this player.
+    func setEntry(_ entry: StatEntry?, for stat: Stat) {
+        let old = value(for: stat)
+        if let entry {
+            if let old { old.text = entry.text; return }
+            let value = StatValue(text: entry.text)
+            modelContext?.insert(value)
+            value.stat = stat
+            value.player = self
+        } else if let old {
+            modelContext?.delete(old)
+        }
+    }
+
+    private func value(for stat: Stat) -> StatValue? {
+        (statValues ?? []).first { $0.stat?.id == stat.id && !$0.isDeleted }
+    }
+}
+
+// MARK: - A campaign's stats
+
+extension Campaign {
+    /// In the GM's order.
+    var orderedStats: [Stat] {
+        (stats ?? []).sorted { ($0.sortOrder, $0.name) < ($1.sortOrder, $1.name) }
+    }
+
+    @discardableResult
+    func addStat(named name: String) -> Stat {
+        let stat = Stat(name: name, sortOrder: (orderedStats.last?.sortOrder ?? -1) + 1)
+        modelContext?.insert(stat)
+        stat.campaign = self
+        return stat
+    }
+
+    /// Swaps a stat with its neighbour, one place earlier or later.
+    func moveStat(_ stat: Stat, by step: Int) {
+        var order = orderedStats
+        guard let index = order.firstIndex(where: { $0.id == stat.id }), order.indices.contains(index + step) else { return }
+        order.swapAt(index, index + step)
+        for (place, stat) in order.enumerated() where stat.sortOrder != place { stat.sortOrder = place }
     }
 }
