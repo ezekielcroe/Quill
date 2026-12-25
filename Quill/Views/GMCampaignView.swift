@@ -12,7 +12,10 @@ struct GMCampaignView: View {
         NavigationSplitView(columnVisibility: $router.columns) {
             List(Destination.sidebar, selection: $router.root) { destination in
                 Label(destination.label, systemImage: destination.systemImage)
+                    .listItemTint(Color.accent)
             }
+            // Fills the selected row, which has white text.
+            .tint(Color.accentFill)
             .navigationTitle(campaign.name)
             #if os(macOS)
             // Any narrower and the Mac moves these buttons into a menu.
@@ -86,7 +89,7 @@ private struct CampaignScreen: View {
         // A Mac sidebar has no title of its own.
         screen.navigationSubtitle(campaign.name)
         #else
-        screen
+        screen.undoButton()
         #endif
     }
 
@@ -129,7 +132,7 @@ struct RecordScreen<Record: KeptRecord, Content: View>: View {
                 #endif
         } else {
             EmptyHint(icon: "questionmark.circle", title: "\(Record.kind) not found",
-                      message: "It was deleted. Undo can bring it back if that was just now.")
+                      message: "It has been deleted, here or on another device.")
         }
     }
 }

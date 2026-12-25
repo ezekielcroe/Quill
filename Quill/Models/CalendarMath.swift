@@ -32,11 +32,14 @@ struct CalendarMath: Sendable {
     let months: [CalendarMonth]     // pre-sorted by sortOrder
     let weekDays: [WeekDay]         // pre-sorted by sortOrder
     let startingYear: Int
+    /// The weekday that `startingYear` begins on, counted from the first.
+    let firstWeekday: Int
 
-    init(months: [CalendarMonth], weekDays: [WeekDay], startingYear: Int) {
+    init(months: [CalendarMonth], weekDays: [WeekDay], startingYear: Int, firstWeekday: Int = 0) {
         self.months = months.sorted { $0.sortOrder < $1.sortOrder }
         self.weekDays = weekDays.sorted { $0.sortOrder < $1.sortOrder }
         self.startingYear = startingYear
+        self.firstWeekday = firstWeekday
     }
 
     var daysPerYear: Int { max(months.reduce(0) { $0 + $1.dayCount }, 1) }
@@ -78,10 +81,18 @@ struct CalendarMath: Sendable {
         return days
     }
 
+    /// The first of a month some months before or after another. A month that
+    /// has been removed from the calendar since gives the last one there is.
+    func month(_ month: CalendarComponents, movedBy change: Int = 0) -> CalendarComponents {
+        guard isValid else { return CalendarComponents(year: month.year, monthIndex: 0, day: 1) }
+        let place = month.year * months.count + min(max(month.monthIndex, 0), months.count - 1) + change
+        return CalendarComponents(year: Self.floorDiv(place, months.count), monthIndex: Self.positiveMod(place, months.count), day: 1)
+    }
+
     /// 0-based weekday index for an epoch day. Correct for negative days.
     func weekdayIndex(forEpochDay epochDay: Int) -> Int? {
         guard weekLength > 0 else { return nil }
-        return Self.positiveMod(epochDay, weekLength)
+        return Self.positiveMod(epochDay + firstWeekday, weekLength)
     }
 
     func weekdayName(forEpochDay epochDay: Int) -> String? {

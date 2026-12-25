@@ -136,7 +136,7 @@ struct TagsSection: View {
 }
 
 private struct TagRow: View {
-    @Bindable var tag: Tag
+    let tag: Tag
 
     @Environment(\.modelContext) private var modelContext
     @State private var isConfirming = false
@@ -144,8 +144,10 @@ private struct TagRow: View {
     var body: some View {
         HStack {
             Circle().fill(tag.color.color).frame(width: 12, height: 12).accessibilityHidden(true)
-            TextField("Name", text: $tag.name).labelsHidden()
-            Picker("Colour of \(tag.name)", selection: $tag.color) {
+            NameField(for: tag, \.name, kind: "Tag").labelsHidden()
+            Picker("Colour of \(tag.name)", selection: Binding(get: { tag.color }, set: { color in
+                modelContext.performUndoable("Change Tag Colour") { tag.color = color }
+            })) {
                 ForEach(Tag.Color.allCases) { Text($0.name).tag($0) }
             }
             .labelsHidden()
@@ -157,11 +159,11 @@ private struct TagRow: View {
         }
         .alert("Delete the tag “\(tag.name)”?", isPresented: $isConfirming) {
             Button("Delete Tag", role: .destructive) {
-                modelContext.performUndoable("Delete Tag") { modelContext.delete(tag) }
+                modelContext.performForGood { modelContext.delete(tag) }
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Everything that has it is kept.")
+            Text("Everything that has it is kept. You can't undo this.")
         }
     }
 }

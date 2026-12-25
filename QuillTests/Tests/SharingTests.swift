@@ -79,6 +79,28 @@ struct SharingTests {
         ShareService.setAudience(audience, for: item, in: campaign, context: context)
     }
 
+    // MARK: Who it is shared with
+
+    @Test func removedPlayersAreNoLongerMentioned() throws {
+        let cy = Player(name: "Cy")
+        context.insert(cy)
+        cy.campaign = campaign
+        share(letter, with: .only([ana.id, ben.id, cy.id]))
+        #expect(letter.audience.shortNames(in: campaign) == "3 players")
+
+        context.delete(cy)
+        try context.save()
+        #expect(letter.audience.shortNames(in: campaign) == "Ana and Ben")
+    }
+
+    @Test func leavingOutTheLastPlayerMakesItGMOnly() {
+        let gone = UUID()
+        let audience = Audience.only([ana.id, gone])
+        #expect(audience.setting(ana.id, isIncluded: false, roster: campaign.roster) == .gmOnly)
+        #expect(audience.setting(ben.id, isIncluded: true, roster: campaign.roster) == .only([ana.id, ben.id]))
+        #expect(Audience.party.setting(ana.id, isIncluded: true, roster: campaign.roster) == .only([ana.id]))
+    }
+
     // MARK: Defaults
 
     @Test func newItemsStayWithTheGM() {

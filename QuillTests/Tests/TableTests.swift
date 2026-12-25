@@ -53,6 +53,17 @@ struct TableTests {
         return CIContext().jpegRepresentation(of: image, colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!)!
     }
 
+    // MARK: Saved files
+
+    @Test func longNamesStillMakeAFileThatCanBeSaved() throws {
+        let name = PlayerPage.fileName(campaign: String(repeating: "The Drowned Valley ", count: 20),
+                                       player: String(repeating: "🐉", count: 80))
+        let url = FileManager.default.temporaryDirectory.appending(path: name)
+        defer { try? FileManager.default.removeItem(at: url) }
+        #expect(throws: Never.self) { try Data("notes".utf8).write(to: url) }
+        #expect(name.hasPrefix("The Drowned Valley") && name.contains("🐉") && name.hasSuffix(".html"))
+    }
+
     // MARK: Contents
 
     @Test func pageHoldsOnlyWhatWasShared() {

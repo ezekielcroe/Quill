@@ -49,8 +49,9 @@ struct RecordHeader<Record: LibraryRecord>: View {
     let campaign: Campaign
 
     var body: some View {
-        TextField("Name", text: edited(record, \.name))
+        NameField(for: record, \.name, kind: Record.kind)
             .font(.title3.weight(.semibold))
+            .fieldLabel("Name")
         if let taggable = record as? any Taggable {
             TagField(item: taggable, campaign: campaign)
         }
@@ -69,22 +70,18 @@ struct RecordTextSection<Record: LibraryRecord>: View {
 
     var body: some View {
         Section {
-            TextEditor(text: edited(record, \.text))
-                .font(.body)
-                .frame(minHeight: 120)
-                .accessibilityLabel("Text")
+            let isShared = record.audience.kind != .gmOnly
+            HeldField(text: record.text, action: "Change Text", isHeld: isShared, offersUpdate: isShared) { record.set(\.text, to: $0) } field: {
+                TextEditor(text: $0)
+                    .growsWithText(from: 120)
+                    .accessibilityLabel("Text")
+            }
         } header: {
             Text("Text")
         } footer: {
             Text("Anyone who can see this \(Record.kind.lowercased()) can read the text.")
         }
     }
-}
-
-/// A binding that also marks the record as changed.
-func edited<Record: Shareable>(_ record: Record, _ keyPath: ReferenceWritableKeyPath<Record, String>) -> Binding<String> {
-    Binding(get: { record[keyPath: keyPath] },
-            set: { record[keyPath: keyPath] = $0; record.touch() })
 }
 
 // MARK: - Links
@@ -193,6 +190,8 @@ struct LinkedRecordRow: View {
     }
 }
 
+/// Shows that a row opens something. It goes at the end of what can be
+/// tapped, so before any controls the row has.
 struct RowChevron: View {
     var body: some View {
         Image(systemName: "chevron.forward")
@@ -317,7 +316,12 @@ private struct RecordScreenMenu<Record: KeptRecord>: ViewModifier {
             .safeAreaInset(edge: .top) {
                 if record.isArchived {
                     HStack {
-                        Text("This \(Record.kind.lowercased()) is archived")
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("This \(Record.kind.lowercased()) is archived")
+                            if isShared {
+                                Text("Players can't see it until you restore it.").font(.subheadline).foregroundStyle(.secondary)
+                            }
+                        }
                         Spacer()
                         ArchiveButton(record: record).labelStyle(.titleOnly).padding(.trailing, 8)
                     }
@@ -328,9 +332,11 @@ private struct RecordScreenMenu<Record: KeptRecord>: ViewModifier {
             }
             .modifier(DeleteConfirmation(record: record, isConfirming: $isConfirming) { router.close() })
             .onDisappear {
-                if modelContext.hasChanges { try? modelContext.save() }
+                modelContext.saveChanges()
             }
     }
+
+    private var isShared: Bool { (record as? any Shareable).map { $0.audience.kind != .gmOnly } ?? false }
 }
 
 private struct RecordActions<Record: KeptRecord>: View {
@@ -365,11 +371,11 @@ private struct DeleteConfirmation<Record: KeptRecord>: ViewModifier {
         content.alert("Delete “\(record.displayName)”?", isPresented: $isConfirming) {
             Button("Delete \(Record.kind)", role: .destructive) {
                 beforeDeleting()
-                modelContext.performUndoable("Delete \(Record.kind)") { modelContext.delete(record) }
+                modelContext.performForGood { modelContext.delete(record) }
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text(Record.deletionNote)
+            Text("\(Record.deletionNote) You can't undo this. To put it away instead, archive it.")
         }
     }
 }

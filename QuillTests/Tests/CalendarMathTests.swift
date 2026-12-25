@@ -85,6 +85,33 @@ struct CalendarMathTests {
         #expect(after == (before + 1) % 7)
     }
 
+    @Test func theFirstYearCanStartOnAnyWeekday() {
+        let calendar = CalendarSystem.gregorian()
+        // 1 January 2026 and 25 December 2026.
+        #expect(calendar.math.weekdayName(forEpochDay: 0) == "Thursday")
+        #expect(calendar.math.weekdayName(forEpochDay: 358) == "Friday")
+        #expect(calendar.math.weekdayName(forEpochDay: -1) == "Wednesday")
+
+        calendar.removeWeekday(calendar.weekDays[0])
+        #expect(calendar.math.weekdayName(forEpochDay: 0) == "Thursday")
+        while let last = calendar.weekDays.last { calendar.removeWeekday(last) }
+        #expect(calendar.math.weekdayName(forEpochDay: 0) == nil)
+    }
+
+    @Test func monthsRollOverIntoTheNextYear() {
+        let math = gregorian
+        let december = CalendarComponents(year: 2026, monthIndex: 11, day: 9)
+        #expect(math.month(december, movedBy: 1) == CalendarComponents(year: 2027, monthIndex: 0, day: 1))
+        #expect(math.month(december, movedBy: -12) == CalendarComponents(year: 2025, monthIndex: 11, day: 1))
+        #expect(math.month(CalendarComponents(year: -1, monthIndex: 0, day: 1), movedBy: -1) == CalendarComponents(year: -2, monthIndex: 11, day: 1))
+    }
+
+    /// The months can be edited in one window while another shows the last.
+    @Test func aMonthThatWasRemovedShowsTheLastOneLeft() {
+        let short = CalendarMath(months: Array(gregorian.months.prefix(3)), weekDays: [], startingYear: 2026)
+        #expect(short.month(CalendarComponents(year: 2026, monthIndex: 11, day: 1)).monthIndex == 2)
+    }
+
     @Test func emptyStructureIsSafe() {
         let math = CalendarMath(months: [], weekDays: [], startingYear: 1)
         #expect(!math.isValid)

@@ -9,6 +9,8 @@ final class CalendarSystem {
     var id: UUID = UUID()
     var epochName: String = ""
     var startingYear: Int = 1
+    /// The weekday that the first year begins on, counted from the first.
+    var firstWeekday: Int = 0
 
     var monthsData: Data?
     var weekDaysData: Data?
@@ -33,9 +35,17 @@ final class CalendarSystem {
         set { weekDaysData = try? JSONEncoder().encode(newValue) }
     }
 
+    /// Keeps the first year starting on the same weekday, unless it is the
+    /// one that goes.
+    func removeWeekday(_ day: WeekDay) {
+        guard let index = weekDays.firstIndex(where: { $0.id == day.id }) else { return }
+        weekDays.remove(at: index)
+        if index < firstWeekday { firstWeekday -= 1 }
+    }
+
     /// The conversion engine for this structure. Cheap to construct.
     var math: CalendarMath {
-        CalendarMath(months: months, weekDays: weekDays, startingYear: startingYear)
+        CalendarMath(months: months, weekDays: weekDays, startingYear: startingYear, firstWeekday: firstWeekday)
     }
 
     func displayString(forEpochDay day: Int) -> String {
@@ -58,8 +68,8 @@ final class CalendarSystem {
 
     // MARK: Presets
 
-    /// January to December, always 365 days. The first day is a Monday, so
-    /// weekdays don't match those of the same year on Earth.
+    /// January to December, always 365 days. 2026 begins on a Thursday, so
+    /// weekdays are right until the leap day of 2028.
     static func gregorian(startingYear: Int = 2026) -> CalendarSystem {
         let cal = CalendarSystem(epochName: "AD", startingYear: startingYear)
         let monthDefs: [(String, Int)] = [
@@ -68,6 +78,7 @@ final class CalendarSystem {
             ("September", 30), ("October", 31), ("November", 30), ("December", 31),
         ]
         cal.months = monthDefs.enumerated().map { CalendarMonth(name: $1.0, dayCount: $1.1, sortOrder: $0) }
+        cal.firstWeekday = 3
         cal.weekDays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
             .enumerated().map { WeekDay(name: $1, sortOrder: $0) }
         return cal

@@ -195,7 +195,7 @@ Everything that goes stays in the git history at `5dd7f1c`.
 6. **Players and stats (G) (done).** *Done when a GM with no stats and a GM with six both have a screen that suits them.*
 7. **Table screen (H) (done).** *Done when a GM can run a mock session from it alone.*
 8. **Starter sets (I),** beginning with D&D and Call of Cthulhu. *Done when a new campaign is ready to use from its first screen.*
-9. **Clean-up.** Run `/deslopify` and a VectorLab audit over the whole app. *Done when every archived item can be restored and every screen passes.*
+9. **Clean-up (done, ahead of step 8).** Run `/deslopify` and a VectorLab audit over the whole app. *Done when every archived item can be restored and every screen passes.*
 
 Steps 5 to 8 apply VectorLab's guidance in SwiftUI.
 
@@ -254,12 +254,28 @@ Step 6, on 25 December 2026: 82 tests pass, 11 of them on stats, and both apps b
 - While the iPad hosted, two players' pages were read in a browser. A tap on HP, and hiding HP, each reached an open page in under half a second. The saved copy holds the same stats as the page.
 - On the Mac, a campaign with six stats and one with none were looked at on sample data in light mode. Clicking through them is still to do.
 
-Left over for the clean-up step:
+Step 7, on 25 December 2026: 93 tests pass, 9 of them on the Table screen's rules and layout, and both apps build without warnings from Quill's code.
 
-- The calendar's repeating cycles have no editor.
-- The January to December calendar has no leap years and always starts on a Monday, so its weekdays don't match actual dates. There is no way to choose the weekday of the first day.
-- Changes to something already shared reach players letter by letter as the GM types.
-- `Info.plist` still declares a `.quill` document type that nothing opens.
+- A mock session was run on an iPad simulator from the Table screen alone, with one player's page open in a browser. It covered starting and stopping hosting, moving the date to an event, moving and sharing a track, changing HP, sharing a handout in two taps, sharing two notes from the bank, writing a new note, and taking something back.
+- The page followed each shared change. HP, which is hidden from players, never appeared on it.
+- One, two and three columns were looked at on the iPad, in portrait and landscape, and three columns in dark mode.
+- The tests found that hosting could move to another port when it restarted straight away, which would have made every player's code useless. It now keeps its port, and two tests cover it.
+- On the Mac, the screen was looked at in light and dark mode, at two sizes, with and without stats. Clicking through it is still to do.
+
+Step 9, on 25 December 2026: 108 tests pass and both apps build without warnings from Quill's code. The seven privacy rules were broken one at a time in a copy, and the tests caught each one. [The clean-up report](deslopify-report.md) lists every fault and fix.
+
+- On an iPad simulator, a note, event, thread, track and handout were each archived, found and restored.
+- On an iPad simulator, every section was looked at in portrait and dark mode, along with an event, thread, track and handout. The campaign list and the Table screen were also looked at in landscape and light mode.
+- The bank was looked at on an iPhone simulator in light and dark mode. The bank there, and the Table, a thread and a handout on the iPad, were also tried with large text.
+- On the Mac, the screens and most sheets were looked at on sample data, in light or dark mode. Undo in the menu was tested by a copy of the app that uses its own menu. Clicking through the Mac app is still to do.
+- With the campaign file locked, Quill said that a change wasn't saved, and said so again when a second try failed.
+- The player page was measured in a browser at 375 and 1280 pixels, in light and dark mode.
+
+Left over, for you to decide (the report has the details):
+
+- The January to December calendar has no leap years.
+- Moon phases and other repeating cycles were removed, because they had no editor.
+- Deleting can't be undone. Archiving can.
 
 ## Limits of a page served by the GM
 
@@ -283,11 +299,3 @@ Left over for the clean-up step:
 - Wildsea: [Wild Words SRD](https://wildwords-srd.com/srd-pages/wildsea) and [a GM section review](https://jama.neocities.org/wildsea-gm-section-review)
 
 These are mostly fan references read through search summaries, so treat them as a starting point.
-
-Step 7, on 25 December 2026: 93 tests pass, 9 of them on the Table screen's rules and layout, and both apps build without warnings from Quill's code.
-
-- A mock session was run on an iPad simulator from the Table screen alone, with one player's page open in a browser. It covered starting and stopping hosting, moving the date to an event, moving and sharing a track, changing HP, sharing a handout in two taps, sharing two notes from the bank, writing a new note, and taking something back.
-- The page followed each shared change. HP, which is hidden from players, never appeared on it.
-- One, two and three columns were looked at on the iPad, in portrait and landscape, and three columns in dark mode.
-- The tests found that hosting could move to another port when it restarted straight away, which would have made every player's code useless. It now keeps its port, and two tests cover it.
-- On the Mac, the screen was looked at in light and dark mode, at two sizes, with and without stats. Clicking through it is still to do.

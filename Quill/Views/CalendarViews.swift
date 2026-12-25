@@ -13,7 +13,7 @@ struct CalendarView: View {
     var body: some View {
         Form {
             if let calendar = campaign.calendarSystem, calendar.math.isValid {
-                let month = viewedMonth ?? calendar.math.components(forEpochDay: calendar.currentEpochDay)
+                let month = calendar.math.month(viewedMonth ?? calendar.math.components(forEpochDay: calendar.currentEpochDay))
                 Section {
                     MonthHeader(month: month, math: calendar.math) { viewedMonth = $0 } onToday: {
                         viewedMonth = nil
@@ -75,27 +75,13 @@ private struct MonthHeader: View {
             Text("\(math.months[month.monthIndex].name), Year \(String(month.year))")
                 .font(.title2.weight(.semibold))
             Spacer()
-            Button("Previous Month", systemImage: "chevron.backward") { move(by: -1) }
+            Button("Previous Month", systemImage: "chevron.backward") { onMove(math.month(month, movedBy: -1)) }
                 .labelStyle(.iconOnly).tapTarget()
             Button("Today", action: onToday).tapTarget()
-            Button("Next Month", systemImage: "chevron.forward") { move(by: 1) }
+            Button("Next Month", systemImage: "chevron.forward") { onMove(math.month(month, movedBy: 1)) }
                 .labelStyle(.iconOnly).tapTarget()
         }
         .buttonStyle(.borderless)
-    }
-
-    private func move(by change: Int) {
-        var month = month
-        month.day = 1
-        month.monthIndex += change
-        if month.monthIndex < 0 {
-            month.monthIndex = math.months.count - 1
-            month.year -= 1
-        } else if month.monthIndex >= math.months.count {
-            month.monthIndex = 0
-            month.year += 1
-        }
-        onMove(month)
     }
 }
 

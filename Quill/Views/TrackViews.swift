@@ -29,6 +29,7 @@ struct TrackRow: View {
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                     }
+                    RowChevron()
                 }
             }
             .buttonStyle(.row)
@@ -196,10 +197,10 @@ struct NewTrackSheet: View {
                     .pickerStyle(.segmented)
                     switch shape {
                     case .segments:
-                        Stepper("\(segments) segments", value: $segments, in: 2...24)
+                        Stepper("\(segments) segments", value: $segments, in: shape.limits)
                     case .number:
                         Toggle("Has a maximum", isOn: $hasMaximum)
-                        if hasMaximum { Stepper("Up to \(maximum)", value: $maximum, in: 1...999) }
+                        if hasMaximum { Stepper("Up to \(maximum)", value: $maximum, in: shape.limits) }
                     case .dice:
                         EmptyView()
                     }
@@ -278,7 +279,7 @@ private struct TrackProgressSection: View {
             }
             if track.shape != .dice, let limit = track.limit {
                 Stepper(track.shape == .segments ? "\(limit) segments" : "Up to \(limit)",
-                        value: Binding(get: { limit }, set: setLimit), in: 1...999)
+                        value: Binding(get: { limit }, set: setLimit), in: track.shape.limits)
             }
             Picker("Thread", selection: threadID) {
                 Text("None").tag(UUID?.none)
@@ -318,7 +319,7 @@ private struct TrackHistorySection: View {
             Section {
                 ForEach(steps.reversed()) { TrackStepRow(step: $0, track: track) }
                 Button("Undo Last Move", systemImage: "arrow.uturn.backward") {
-                    modelContext.performUndoable("Undo Last Move") { track.undoLastStep() }
+                    modelContext.performForGood { track.undoLastStep() }
                 }
             } header: {
                 Text("What moved it")
@@ -339,8 +340,9 @@ private struct TrackStepRow: View {
                 .monospacedDigit()
                 .frame(minWidth: 32, alignment: .leading)
             VStack(alignment: .leading, spacing: 2) {
-                TextField("What moved it", text: $step.reason, prompt: Text("Add a reason"), axis: .vertical)
-                    .labelsHidden()
+                HeldField(text: step.reason, action: "Change Reason", isHeld: step.isReasonShared) { step.set(\.reason, to: $0) } field: {
+                    TextField("What moved it", text: $0, prompt: Text("Add a reason"), axis: .vertical).labelsHidden()
+                }
                 Text(step.createdAt, format: .dateTime.day().month().hour().minute())
                     .font(.caption).foregroundStyle(.secondary)
             }

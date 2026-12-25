@@ -85,7 +85,13 @@ private struct TodayPanel: View {
             }
             ForEach(campaign.events(on: today)) { event in
                 HStack {
-                    Button(event.name) { router.open(.event(event.id)) }.buttonStyle(.row)
+                    Button { router.open(.event(event.id)) } label: {
+                        HStack(spacing: 12) {
+                            Text(event.name)
+                            RowChevron()
+                        }
+                    }
+                    .buttonStyle(.row)
                     ShareMenu(item: event, campaign: campaign)
                 }
             }
@@ -95,6 +101,7 @@ private struct TodayPanel: View {
                         Text("Next: \(next.name)")
                         Spacer()
                         Text(start - today == 1 ? "Tomorrow" : "In \(start - today) days")
+                        RowChevron()
                     }
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
@@ -158,7 +165,10 @@ private struct ReadyRow: View {
     var body: some View {
         HStack(spacing: 12) {
             Button { router.open(.handout(handout.id)) } label: {
-                HandoutLabel(handout: handout, showsOwner: true)
+                HStack(spacing: 12) {
+                    HandoutLabel(handout: handout, showsOwner: true)
+                    RowChevron()
+                }
             }
             .buttonStyle(.row)
             Menu("Share") {
@@ -209,6 +219,7 @@ private struct SharedPanel: View {
                                 Text(entry.item.name)
                                 Text(Self.time(entry.date)).font(.subheadline).foregroundStyle(.secondary)
                             }
+                            RowChevron()
                         }
                     }
                     .buttonStyle(.row)
@@ -280,7 +291,10 @@ private struct ThreadProgress: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 12) {
                 Button { router.open(.thread(thread.id)) } label: {
-                    Text(thread.name).fontWeight(.medium)
+                    HStack(spacing: 12) {
+                        Text(thread.name).fontWeight(.medium)
+                        RowChevron()
+                    }
                 }
                 .buttonStyle(.row)
                 ShareMenu(item: thread, campaign: campaign, namesAudience: false)

@@ -46,6 +46,7 @@ private struct PhoneBank<CampaignMenu: View>: View {
     var body: some View {
         NavigationStack(path: $router.path) {
             BankView(campaign: campaign)
+                .undoButton()
                 .toolbar { ToolbarItem(placement: .topBarLeading) { campaignMenu } }
                 .navigationDestination(for: Destination.self) { destination in
                     if case .note(let id) = destination {

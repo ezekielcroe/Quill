@@ -58,8 +58,15 @@ enum PlayerPage {
 
     static func fileName(campaign: String, player: String, on date: Date = .now) -> String {
         let day = date.formatted(.iso8601.year().month().day())
-        let name = "\(campaign) - \(player) - \(day)"
+        let name = "\(shortened(campaign)) - \(shortened(player)) - \(day)"
         return String(name.map { "/\\:*?\"<>|".contains($0) || $0.isNewline ? "-" : $0 }) + ".html"
+    }
+
+    /// Devices refuse file names over 255 bytes, and an emoji can take 25.
+    private static func shortened(_ name: String) -> String {
+        var name = name.trimmed
+        while name.utf8.count > 100 { name.removeLast() }
+        return name.trimmed
     }
 
     static func asset(_ name: String, _ type: String) -> String {

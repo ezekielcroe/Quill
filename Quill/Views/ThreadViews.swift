@@ -14,7 +14,7 @@ struct ThreadListView: View {
 
     var body: some View {
         let threads = campaign.allThreads.filter { isShowingArchived || !$0.isArchived }.inOrder
-        let looseTracks = campaign.allTracks.active.filter { $0.thread == nil }
+        let looseTracks = campaign.looseTracks
         let archivedTracks = isShowingArchived ? campaign.allTracks.filter(\.isArchived).inOrder : []
         Form {
             ThreadSection(title: "Open", threads: threads.filter { !$0.isResolved }, campaign: campaign)
@@ -38,7 +38,10 @@ struct ThreadListView: View {
         .sheet(isPresented: $isNamingThread) { NameSheet(title: "New Thread", onCreate: create) }
         .sheet(isPresented: $isAddingTrack) { NewTrackSheet(campaign: campaign) }
         .overlay {
-            if threads.isEmpty && looseTracks.isEmpty && archivedTracks.isEmpty {
+            let isEmpty = threads.isEmpty && looseTracks.isEmpty && archivedTracks.isEmpty
+            if isEmpty, !campaign.allThreads.isEmpty || !campaign.allTracks.isEmpty {
+                AllArchivedHint { isShowingArchived = true }
+            } else if isEmpty {
                 EmptyHint(icon: Destination.threads.systemImage, title: "No threads yet",
                           message: "A thread is a storyline your table is following, with the tracks and events that move it.") {
                     Button("New Thread") { isNamingThread = true }

@@ -194,6 +194,175 @@ struct CampaignTests {
         }
     }
 
+    // MARK: Archive
+
+    @Test func everythingArchivedCanStillBeFoundAndRestored() throws {
+        let items: [any Archivable] = [
+            add(CalendarEvent(name: "The bell rings"), \.campaign), add(StoryThread(name: "The drowned bell"), \.campaign),
+            add(Track(name: "Bell cracks", limit: 6), \.campaign), add(Handout(name: "Sketch of the bell"), \.campaign),
+            add(Note(text: "Who rings the bell?"), \.campaign),
+        ]
+        try context.save()
+        items.forEach { $0.isArchived = true }
+        let archived = campaign.matches(for: "bell ")
+        #expect(archived.count == 5 && archived.allSatisfy(\.isArchived))
+
+        items.forEach { $0.isArchived = false }
+        #expect(campaign.matches(for: "bell").filter { !$0.isArchived }.count == 5)
+    }
+
+    @Test func archivedMatchesComeLast() {
+        let old = add(StoryThread(name: "A cold trail"), \.campaign)
+        old.isArchived = true
+        _ = add(StoryThread(name: "The trail north"), \.campaign)
+        #expect(campaign.matches(for: "trail").map(\.name) == ["The trail north", "A cold trail"])
+    }
+
+    // MARK: Undo and saving
+
+    /// Each turn of the run loop is an undo step of its own.
+    private func nextTurn() async throws { try await Task.sleep(for: .milliseconds(50)) }
+
+    @Test func undoAndRedoFollowAnEdit() async throws {
+        let bell = add(StoryThread(name: "The bell"), \.campaign)
+        try context.save()
+        try await nextTurn()
+        context.undoManager?.removeAllActions()
+        let history = UndoHistory(context: context)
+
+        context.performUndoable("Rename Thread") { bell.name = "The drowned bell" }
+        try await nextTurn()
+        #expect(history.undoTitle == "Undo Rename Thread" && history.redoTitle == nil)
+
+        history.undo()
+        #expect(bell.name == "The bell")
+        #expect(!context.hasChanges, "Open pages only follow what is saved")
+        #expect(history.undoTitle == nil && history.redoTitle == "Redo Rename Thread")
+
+        history.redo()
+        #expect(bell.name == "The drowned bell")
+        #expect(!context.hasChanges)
+        #expect(history.undoTitle == "Undo Rename Thread" && history.redoTitle == nil)
+    }
+
+    /// SwiftData can't bring back what an undo has deleted.
+    @Test func redoIsOnlyOfferedWhereItWorks() async throws {
+        let bell = add(StoryThread(name: "The bell"), \.campaign)
+        try context.save()
+        try await nextTurn()
+        context.undoManager?.removeAllActions()
+        let history = UndoHistory(context: context)
+
+        context.performUndoable("Rename Thread") { bell.name = "The drowned bell" }
+        try await nextTurn()
+        Bank.add(["An idea"], to: campaign, context: context)
+        try await nextTurn()
+        #expect(history.undoTitle == "Undo Add Note")
+
+        history.undo()
+        #expect(campaign.notes?.isEmpty != false)
+        #expect(history.redoTitle == nil)
+        history.undo()
+        #expect(bell.name == "The bell" && history.redoTitle == "Redo Rename Thread")
+        history.redo()
+        #expect(bell.name == "The drowned bell" && history.redoTitle == nil)
+    }
+
+    @Test func deletingStartsTheUndoHistoryAgain() async throws {
+        let bell = add(StoryThread(name: "The bell"), \.campaign)
+        try context.save()
+        try await nextTurn()
+        let history = UndoHistory(context: context)
+        context.performUndoable("Rename Thread") { bell.name = "The drowned bell" }
+        try await nextTurn()
+
+        context.performForGood { context.delete(bell) }
+        try await nextTurn()
+        #expect(history.undoTitle == nil && context.undoManager?.canUndo == false)
+        #expect(try left(StoryThread.self) == 0)
+        history.undo()
+        #expect(campaign.allThreads.isEmpty)
+
+        context.performUndoable("Rename Campaign") { campaign.name = "Saltmarsh" }
+        try await nextTurn()
+        #expect(history.undoTitle == "Undo Rename Campaign")
+    }
+
+    @Test func changesMadeWithoutUndoLeaveNoStep() async throws {
+        try context.save()
+        try await nextTurn()
+        context.undoManager?.removeAllActions()
+        context.performWithoutUndo { campaign.openedAt = Date() }
+        try await nextTurn()
+        #expect(context.undoManager?.canUndo == false)
+    }
+
+    /// What a text field does: it stores each letter without undo, then goes
+    /// back to the start and makes the whole edit in one step.
+    @Test func typingIsOneUndoStep() async throws {
+        let note = add(Note(text: "The bell"), \.campaign)
+        try context.save()
+        try await nextTurn()
+        context.undoManager?.removeAllActions()
+        for typed in ["The bell r", "The bell ri", "The bell rings"] {
+            context.performWithoutUndo { note.set(\.text, to: typed) }
+            try await nextTurn()
+        }
+        #expect(context.undoManager?.canUndo == false)
+
+        context.performWithoutUndo { note.set(\.text, to: "The bell") }
+        context.performUndoable("Change Note") { note.set(\.text, to: "The bell rings") }
+        try await nextTurn()
+        #expect(note.text == "The bell rings")
+        context.undoManager?.undo()
+        #expect(note.text == "The bell")
+        #expect(context.undoManager?.canUndo == false)
+        context.undoManager?.redo()
+        #expect(note.text == "The bell rings")
+    }
+
+    /// Typing is stored without undo until the GM leaves the field.
+    @Test func undoingAnotherChangeKeepsWhatWasTyped() async throws {
+        let bell = add(StoryThread(name: "The bell"), \.campaign)
+        try context.save()
+        try await nextTurn()
+        context.undoManager?.removeAllActions()
+        context.performWithoutUndo { bell.set(\.text, to: "It rings under the lake.") }
+        try await nextTurn()
+        context.performUndoable("Resolve Thread") { bell.isResolved = true }
+        try await nextTurn()
+        context.undoManager?.undo()
+        #expect(!bell.isResolved)
+        #expect(bell.text == "It rings under the lake.")
+    }
+
+    @Test func aFailedSaveIsReported() async throws {
+        let file = URL.temporaryDirectory.appending(path: "\(UUID().uuidString).store")
+        func open(allowsSave: Bool) throws -> ModelContainer {
+            try ModelContainer(for: QuillContainer.schema, configurations: [
+                ModelConfiguration(schema: QuillContainer.schema, url: file, allowsSave: allowsSave, cloudKitDatabase: .none),
+            ])
+        }
+        _ = try open(allowsSave: true)
+        let locked = try open(allowsSave: false)
+        await confirmation { reported in
+            let observer = NotificationCenter.default.addObserver(forName: .saveFailed, object: nil, queue: nil) { _ in reported() }
+            defer { NotificationCenter.default.removeObserver(observer) }
+            locked.mainContext.performUndoable("Add Note") { locked.mainContext.insert(Note(text: "An idea")) }
+        }
+    }
+
+    @Test func aDeletedRecordIgnoresAnUnfinishedEdit() throws {
+        let bell = add(StoryThread(name: "The bell"), \.campaign)
+        try context.save()
+        bell.set(\.name, to: "The drowned bell")
+        #expect(bell.name == "The drowned bell")
+        context.delete(bell)
+        try context.save()
+        bell.set(\.name, to: "Gone")
+        #expect(try left(StoryThread.self) == 0)
+    }
+
     // MARK: Dates
 
     @Test func eventsHappenOnEveryDayTheyCover() {

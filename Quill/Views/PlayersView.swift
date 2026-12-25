@@ -55,7 +55,7 @@ struct PlayersView: View {
 }
 
 private struct PlayerRow: View {
-    @Bindable var player: Player
+    let player: Player
     let campaign: Campaign
     let stats: [Stat]
     let onShowCode: () -> Void
@@ -67,11 +67,13 @@ private struct PlayerRow: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
-                    TextField("Player", text: $player.name)
+                    NameField("Player", for: player, \.name, kind: "Player")
                         .font(.headline)
-                    TextField("Character", text: $player.characterName, prompt: Text("Add a character"))
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                    HeldField(text: player.characterName, action: "Rename Character") { player.set(\.characterName, to: $0.trimmed) } field: {
+                        TextField("Character", text: $0, prompt: Text("Add a character"))
+                    }
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
                 }
                 .labelsHidden()
                 .textFieldStyle(.plain)
@@ -91,11 +93,11 @@ private struct PlayerRow: View {
         .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
         .alert("Remove \(player.name)?", isPresented: $isConfirming) {
             Button("Remove Player", role: .destructive) {
-                modelContext.performUndoable("Remove Player") { modelContext.delete(player) }
+                modelContext.performForGood { modelContext.delete(player) }
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Their link stops working. Notes they have already saved stay with them.")
+            Text("Their link stops working and their stats go too. Notes they have already saved stay with them. You can't undo this.")
         }
     }
 }

@@ -25,7 +25,9 @@ struct HandoutListView: View {
             }
         }
         .overlay {
-            if handouts.isEmpty {
+            if handouts.isEmpty, !campaign.allHandouts.isEmpty {
+                AllArchivedHint { isShowingArchived = true }
+            } else if handouts.isEmpty {
                 EmptyHint(icon: "doc.text.image", title: "No handouts yet",
                           message: "Make letters, clues and maps ahead of time, then share them when the moment comes.") {
                     NewHandoutButton(owner: nil, campaign: campaign)
@@ -61,7 +63,10 @@ struct HandoutRow: View {
             Button {
                 router.open(.handout(handout.id))
             } label: {
-                HandoutLabel(handout: handout, showsOwner: showsOwner)
+                HStack(spacing: 12) {
+                    HandoutLabel(handout: handout, showsOwner: showsOwner)
+                    RowChevron()
+                }
             }
             .buttonStyle(.row)
             ShareMenu(item: handout, campaign: campaign)
@@ -175,8 +180,8 @@ struct AttachHandoutSheet: View {
                 if let owner = handout.owner {
                     Button("Detach from \(owner.name)", role: .destructive) { attach(nil) }
                 }
-                OwnerSection(title: "Threads", owners: matches(campaign.allThreads).map(Handout.Owner.thread), onSelect: attach)
-                OwnerSection(title: "Events", owners: matches(campaign.allEvents).map(Handout.Owner.event), onSelect: attach)
+                OwnerSection(title: "Threads", owners: matches(campaign.allThreads.inOrder).map(Handout.Owner.thread), onSelect: attach)
+                OwnerSection(title: "Events", owners: matches(campaign.allEvents.inOrder).map(Handout.Owner.event), onSelect: attach)
             }
             .overlay {
                 if campaign.allThreads.isEmpty && campaign.allEvents.isEmpty {
@@ -192,9 +197,7 @@ struct AttachHandoutSheet: View {
     }
 
     private func matches<Item: Shareable>(_ items: [Item]) -> [Item] {
-        items
-            .filter { !$0.isArchived && (searchText.isEmpty || $0.name.localizedStandardContains(searchText)) }
-            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        items.filter { !$0.isArchived && (searchText.isEmpty || $0.name.localizedStandardContains(searchText)) }
     }
 
     private func attach(_ owner: Handout.Owner?) {

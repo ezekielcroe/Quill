@@ -43,7 +43,7 @@ struct SessionPanel: View {
             .font(.subheadline)
             .foregroundStyle(.secondary)
             Button("Start Hosting", systemImage: "antenna.radiowaves.left.and.right") { host.start(campaign) }
-                .buttonStyle(.borderedProminent)
+                .filledButton()
         }
         .padding(.vertical, 4)
     }
@@ -184,7 +184,7 @@ struct PlayerCodeView: View {
     private func resetLink() {
         modelContext.performWithoutUndo {
             player.resetLink()
-            try? modelContext.save()
+            modelContext.saveChanges()
         }
         host.refresh()
     }

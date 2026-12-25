@@ -18,6 +18,9 @@ final class Track: Shareable {
     enum Shape: String, CaseIterable, Identifiable {
         case segments, number, dice
         var id: Self { self }
+        /// How large a track can be. More segments than this can't be told
+        /// apart on a phone.
+        var limits: ClosedRange<Int> { self == .segments ? 2...24 : 1...999 }
     }
 
     var id: UUID = UUID()

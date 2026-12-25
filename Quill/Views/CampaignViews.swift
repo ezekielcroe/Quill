@@ -45,6 +45,7 @@ private struct CampaignRow: View {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(campaign.name).font(.headline)
+                    if !campaign.campaignDescription.isEmpty { Text(campaign.campaignDescription).font(.subheadline).lineLimit(2) }
                     Text("Opened \(campaign.openedAt.formatted(date: .abbreviated, time: .shortened))")
                         .font(.subheadline).foregroundStyle(.secondary)
                 }

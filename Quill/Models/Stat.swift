@@ -23,8 +23,8 @@ final class Stat {
     }
 }
 
-/// One player's value for one stat, as the GM typed it. A player without one
-/// isn't tracked.
+/// One player's value for one stat, as the GM typed it. Without one, or with
+/// an empty one, the stat isn't tracked for that player.
 @Model
 final class StatValue {
     var id: UUID = UUID()
@@ -46,15 +46,14 @@ extension Player {
 
     /// Nil stops tracking the stat for this player.
     func setEntry(_ entry: StatEntry?, for stat: Stat) {
-        let old = value(for: stat)
-        if let entry {
-            if let old { old.text = entry.text; return }
+        if let old = value(for: stat) {
+            // Emptied, not deleted, so that Undo can bring it back.
+            old.text = entry?.text ?? ""
+        } else if let entry {
             let value = StatValue(text: entry.text)
             modelContext?.insert(value)
             value.stat = stat
             value.player = self
-        } else if let old {
-            modelContext?.delete(old)
         }
     }
 

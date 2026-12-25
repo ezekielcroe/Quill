@@ -104,12 +104,11 @@ struct StatTests {
         ana.setEntry(nil, for: hp)
         #expect(ana.entry(for: hp) == nil)
         try context.save()
-        #expect(try context.fetchCount(FetchDescriptor<StatValue>()) == 0)
         ana.setEntry(StatEntry("9"), for: hp)
         #expect(ana.entry(for: hp)?.text == "9")
     }
 
-    @Test func undoPutsAValueBack() throws {
+    @Test func undoPutsAValueBack() async throws {
         let hp = campaign.addStat(named: "HP")
         ana.setEntry(StatEntry("24/31"), for: hp)
         try context.save()
@@ -118,8 +117,10 @@ struct StatTests {
         context.undoManager?.undo()
         #expect(ana.entry(for: hp)?.text == "24/31")
 
+        try await Task.sleep(for: .milliseconds(50))
         context.performUndoable("Change HP") { ana.setEntry(nil, for: hp) }
         #expect(ana.entry(for: hp) == nil)
+        try await Task.sleep(for: .milliseconds(50))
         context.undoManager?.undo()
         #expect(ana.entry(for: hp)?.text == "24/31")
     }

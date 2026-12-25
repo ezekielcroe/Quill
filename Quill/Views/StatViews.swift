@@ -167,7 +167,7 @@ private struct StatRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            TextField("Name", text: $stat.name).labelsHidden()
+            NameField(for: stat, \.name, kind: "Stat").labelsHidden()
             ShownToPlayersToggle(isShown: $stat.isShared)
             Menu("More for \(stat.name)", systemImage: "ellipsis.circle") {
                 Button("Move Up", systemImage: "arrow.up") { move(by: -1) }.disabled(isFirst)
@@ -179,11 +179,11 @@ private struct StatRow: View {
         .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
         .alert("Delete “\(stat.name)”?", isPresented: $isConfirming) {
             Button("Delete Stat", role: .destructive) {
-                modelContext.performUndoable("Delete Stat") { modelContext.delete(stat) }
+                modelContext.performForGood { modelContext.delete(stat) }
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Every player's value for it goes too.")
+            Text("Every player's value for it goes too. You can't undo this.")
         }
     }
 

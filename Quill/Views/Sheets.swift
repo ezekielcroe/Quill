@@ -41,9 +41,10 @@ struct NewNameField: View {
     @FocusState private var isFocused: Bool
 
     var body: some View {
-        TextField("Name", text: $name)
+        TextField("Name", text: $name, prompt: Text("Required"))
             .focused($isFocused)
             .onAppear { isFocused = true }
+            .fieldLabel("Name")
     }
 }
 

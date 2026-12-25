@@ -4,7 +4,7 @@ import SwiftUI
 // MARK: - Detail
 
 struct NoteDetailView: View {
-    @Bindable var note: Note
+    let note: Note
     let campaign: Campaign
 
     @Environment(\.isBankOnly) private var isBankOnly
@@ -14,10 +14,11 @@ struct NoteDetailView: View {
     var body: some View {
         Form {
             Section {
-                TextEditor(text: Binding(get: { note.text }, set: { note.text = $0; note.touch() }), selection: $selection)
-                    .font(.body)
-                    .frame(minHeight: 200)
-                    .accessibilityLabel("Text")
+                HeldField(text: note.text, action: "Change Note", isHeld: false) { note.set(\.text, to: $0) } field: {
+                    TextEditor(text: $0, selection: $selection)
+                        .growsWithText(from: 200)
+                        .accessibilityLabel("Text")
+                }
                 TagField(item: note, campaign: campaign)
             } footer: {
                 if !isBankOnly {
@@ -209,10 +210,11 @@ private struct ShareNoteForm: View {
     var body: some View {
         Form {
             Section {
-                TextField("Name", text: $excerpt.name).font(.title3.weight(.semibold))
+                TextField("Name", text: $excerpt.name, prompt: Text("Required"))
+                    .font(.title3.weight(.semibold))
+                    .fieldLabel("Name")
                 TextEditor(text: $excerpt.text)
-                    .font(.body)
-                    .frame(minHeight: 120)
+                    .growsWithText(from: 120)
                     .accessibilityLabel("Text")
             } header: {
                 Text("What players will read")

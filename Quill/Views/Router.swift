@@ -96,6 +96,10 @@ final class Router {
     /// What to open once its section is on screen.
     private var waiting: Destination?
 
+    // What goes with the idea being written, kept until it is added.
+    var draftTagIDs: Set<UUID> = []
+    var draftPicture: Data?
+
     // Sheets that open over any screen, from a button or the menu bar.
     var isFinding = false
     var isWritingNote = false

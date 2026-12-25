@@ -2,7 +2,7 @@ import SwiftData
 import SwiftUI
 
 struct SettingsView: View {
-    @Bindable var campaign: Campaign
+    let campaign: Campaign
     let onClose: () -> Void
 
     @State private var isConfirming = false
@@ -10,8 +10,11 @@ struct SettingsView: View {
     var body: some View {
         Form {
             Section("Campaign") {
-                TextField("Name", text: $campaign.name)
-                TextField("Description", text: $campaign.campaignDescription, axis: .vertical)
+                NameField(for: campaign, \.name, kind: "Campaign").fieldLabel("Name")
+                HeldField(text: campaign.campaignDescription, action: "Change Description") { campaign.set(\.campaignDescription, to: $0.trimmed) } field: {
+                    TextField("Description", text: $0, prompt: Text("Optional"), axis: .vertical)
+                }
+                .fieldLabel("Description")
             }
             TagsSection(campaign: campaign)
             if let calendar = campaign.calendarSystem {
@@ -46,11 +49,11 @@ private struct CampaignDeletion: ViewModifier {
         content.alert("Delete “\(campaign.name)”?", isPresented: $isConfirming) {
             Button("Delete Campaign", role: .destructive) {
                 beforeDeleting()
-                modelContext.performUndoable("Delete Campaign") { modelContext.delete(campaign) }
+                modelContext.performForGood { modelContext.delete(campaign) }
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Its calendar, threads, handouts, players and notes go too, on all your devices.")
+            Text("Its calendar, threads, handouts, players and notes go too, on all your devices. You can't undo this.")
         }
     }
 }

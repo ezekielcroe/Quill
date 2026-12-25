@@ -39,6 +39,14 @@ struct Audience: Codable, Hashable, Sendable {
         return added.isEmpty ? nil : .only(added)
     }
 
+    /// The same audience with one player added or left out. Players who are no
+    /// longer in the roster drop out too, and with nobody left it is GM only.
+    func setting(_ player: UUID, isIncluded: Bool, roster: Set<UUID>) -> Audience {
+        var ids = kind == .players ? playerIDs.intersection(roster) : []
+        if isIncluded { ids.insert(player) } else { ids.remove(player) }
+        return ids.isEmpty ? .gmOnly : .only(ids)
+    }
+
     // MARK: Storage
 
     /// A missing or unreadable setting means GM only, so a fault can hide

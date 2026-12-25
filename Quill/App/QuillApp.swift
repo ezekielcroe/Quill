@@ -1,30 +1,45 @@
-import SwiftUI
 import SwiftData
+import SwiftUI
 
-// MARK: - App Entry
-
-/// Owns what lives as long as the app: the model container and the table
-/// host. Views receive them through the environment, so moving between
-/// screens never ends a session.
+/// Owns what lives as long as the app: the stored campaigns, the undo
+/// history and the table host. Views receive them through the environment,
+/// so moving between screens never ends a session.
 @main
 struct QuillApp: App {
     private let container: ModelContainer
+    /// Why the stored campaigns couldn't be opened, if they couldn't.
+    private let openingError: (any Error)?
     @State private var tableHost = TableHost()
+    @State private var undoHistory: UndoHistory
     #if os(iOS)
     @Environment(\.scenePhase) private var scenePhase
     #endif
 
     init() {
+        let container: ModelContainer
         do {
             container = try QuillContainer.make()
+            openingError = nil
         } catch {
-            fatalError("Failed to create model container: \(error)")
+            // Empty and never shown. It lets the app start and say so.
+            container = try! QuillContainer.makeInMemory()
+            openingError = error
         }
+        self.container = container
+        _undoHistory = State(initialValue: UndoHistory(context: container.mainContext))
     }
 
     var body: some Scene {
         WindowGroup {
-            RootView().environment(tableHost)
+            Group {
+                if let openingError {
+                    CannotOpenView(error: openingError)
+                } else {
+                    RootView()
+                }
+            }
+            .environment(tableHost)
+            .environment(undoHistory)
         }
         .modelContainer(container)
         #if os(iOS)
@@ -32,63 +47,7 @@ struct QuillApp: App {
         #endif
         .commands {
             CampaignCommands()
-            #if os(macOS)
-            CommandGroup(replacing: .undoRedo) {
-                UndoRedoCommands()
-            }
-            #endif
+            UndoCommands(history: undoHistory)
         }
-    }
-}
-
-#if os(macOS)
-/// Edit-menu undo/redo wired to the main context's undo manager so action
-/// names ("Undo Advance Date") surface in the menu.
-struct UndoRedoCommands: View {
-    @Environment(\.modelContext) private var modelContext
-
-    var body: some View {
-        Button("Undo") { modelContext.undoManager?.undo() }
-            .keyboardShortcut("z", modifiers: .command)
-            .disabled(modelContext.undoManager?.canUndo != true)
-        Button("Redo") { modelContext.undoManager?.redo() }
-            .keyboardShortcut("z", modifiers: [.command, .shift])
-            .disabled(modelContext.undoManager?.canRedo != true)
-    }
-}
-#endif
-
-// MARK: - Root View
-
-/// The list of campaigns, or the one that is open. An iPhone goes straight
-/// to a campaign's bank.
-struct RootView: View {
-    @Query(sort: \Campaign.openedAt, order: .reverse) private var campaigns: [Campaign]
-    @Environment(\.modelContext) private var modelContext
-    @State private var openCampaignID: UUID?
-
-    var body: some View {
-        #if os(iOS)
-        if UIDevice.current.userInterfaceIdiom == .phone {
-            PhoneView(campaigns: campaigns, openCampaignID: openCampaignID, onOpen: open)
-        } else {
-            library
-        }
-        #else
-        library
-        #endif
-    }
-
-    @ViewBuilder private var library: some View {
-        if let campaign = campaigns.first(where: { $0.id == openCampaignID }) {
-            GMCampaignView(campaign: campaign) { openCampaignID = nil }
-        } else {
-            CampaignListView(campaigns: campaigns, onOpen: open)
-        }
-    }
-
-    private func open(_ campaign: Campaign) {
-        modelContext.performWithoutUndo { campaign.openedAt = Date() }
-        openCampaignID = campaign.id
     }
 }

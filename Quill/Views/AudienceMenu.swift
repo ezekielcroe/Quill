@@ -63,15 +63,11 @@ struct PlayerToggles: View {
 
     var body: some View {
         ForEach(campaign.orderedPlayers) { player in
-            Toggle(player.name, isOn: Binding(get: { chosen.contains(player.id) }, set: { isIncluded in
-                var ids = chosen
-                if isIncluded { ids.insert(player.id) } else { ids.remove(player.id) }
-                audience = ids.isEmpty ? .gmOnly : .only(ids)
+            Toggle(player.name, isOn: Binding(get: { audience.kind == .players && audience.includes(player: player.id) }, set: {
+                audience = audience.setting(player.id, isIncluded: $0, roster: campaign.roster)
             }))
         }
     }
-
-    private var chosen: Set<UUID> { audience.kind == .players ? audience.playerIDs : [] }
 }
 
 /// Who can see something, in words and an icon.
@@ -105,7 +101,8 @@ extension Audience {
 
     /// As `names(in:)`, but "3 players" once the list would crowd a row.
     func shortNames(in campaign: Campaign) -> String {
-        kind == .players && playerIDs.count > 2 ? "\(playerIDs.count) players" : names(in: campaign)
+        let players = playerIDs.intersection(campaign.roster).count
+        return kind == .players && players > 2 ? "\(players) players" : names(in: campaign)
     }
 
     /// "GM Only", "Party", or the players' names.

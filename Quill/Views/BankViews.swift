@@ -36,14 +36,15 @@ struct BankView: View {
 
     @Environment(\.isBankOnly) private var isBankOnly
     @State private var filter = BankFilter.unused
-    @State private var tag: Tag?
+    @State private var tagID: UUID?
     @State private var searchText = ""
     @State private var isShowingArchived = false
     @State private var notice: Notice?
 
     var body: some View {
+        let tag = campaign.sortedTags.first { $0.id == tagID }
         let kept = (campaign.notes ?? []).filter { isShowingArchived || !$0.isArchived }
-        let notes = kept.filter { filter.includes($0) && matches($0) }.newestFirst
+        let notes = kept.filter { filter.includes($0) && matches($0, tag: tag) }.newestFirst
         Form {
             Section { CaptureBox(campaign: campaign) { _ in showNewNotes() } }
             if !kept.isEmpty {
@@ -57,14 +58,16 @@ struct BankView: View {
                     .labelsHidden()
                     if let tag {
                         LabeledContent {
-                            Button("Show All Tags") { self.tag = nil }.buttonStyle(.borderless)
+                            Button("Show All Tags") { tagID = nil }.buttonStyle(.borderless)
                         } label: {
                             TagNames(tags: [tag])
                         }
                     }
                     ForEach(notes) { NoteRow(note: $0, campaign: campaign, notice: $notice) }
-                    if notes.isEmpty { emptyRow }
+                    if notes.isEmpty { emptyRow(isFiltered: !searchText.isEmpty || tag != nil) }
                 }
+            } else if campaign.notes?.isEmpty == false {
+                AllArchivedHint { isShowingArchived = true }.listRowBackground(Color.clear)
             } else {
                 EmptyHint(icon: "tray", title: "Your bank is empty", message: isBankOnly
                     ? "Write ideas down as they come. On your iPad or Mac, you can turn them into events, threads, tracks and handouts."
@@ -77,9 +80,9 @@ struct BankView: View {
         .searchable(text: $searchText, prompt: "Search notes")
         .toolbar {
             ToolbarItem(placement: .secondaryAction) {
-                Picker("Tag", systemImage: "tag", selection: $tag) {
-                    Text("All Tags").tag(Tag?.none)
-                    ForEach(campaign.sortedTags) { Text($0.name).tag(Optional($0)) }
+                Picker("Tag", systemImage: "tag", selection: $tagID) {
+                    Text("All Tags").tag(UUID?.none)
+                    ForEach(campaign.sortedTags) { Text($0.name).tag(Optional($0.id)) }
                 }
                 .pickerStyle(.menu)
             }
@@ -90,18 +93,19 @@ struct BankView: View {
         .notice($notice)
     }
 
-    @ViewBuilder private var emptyRow: some View {
-        if !searchText.isEmpty || tag != nil {
+    @ViewBuilder private func emptyRow(isFiltered: Bool) -> some View {
+        if isFiltered {
             EmptyHint(icon: "magnifyingglass", title: "No notes match",
                       message: "Try another word, or look through all your notes.") {
                 Button("Show All Notes") {
                     searchText = ""
-                    tag = nil
+                    tagID = nil
                     filter = .all
                 }
             }
         } else if filter == .unused {
-            EmptyHint(icon: "tray", title: "Every note has been used",
+            let hasArchived = campaign.notes?.contains { $0.isArchived && !$0.isUsed } == true && !isShowingArchived
+            EmptyHint(icon: "tray", title: hasArchived ? "Every note is used or archived" : "Every note has been used",
                       message: "Write down whatever comes to mind next, and it will wait here.")
         } else {
             EmptyHint(icon: "tray", title: "Nothing used yet",
@@ -109,7 +113,7 @@ struct BankView: View {
         }
     }
 
-    private func matches(_ note: Note) -> Bool {
+    private func matches(_ note: Note, tag: Tag?) -> Bool {
         (tag.map { note.tags?.contains($0) == true } ?? true)
             && (searchText.isEmpty || note.text.localizedStandardContains(searchText))
     }
@@ -117,7 +121,7 @@ struct BankView: View {
     /// New notes would be hidden by most filters.
     private func showNewNotes() {
         filter = .unused
-        tag = nil
+        tagID = nil
         searchText = ""
         notice = nil
     }
@@ -149,7 +153,10 @@ private struct NoteRow: View {
                                 .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                         }
                     }
+                    // Nothing follows the chevron on iPhone, so it goes to the edge.
+                    if isBankOnly { Spacer(minLength: 0) }
                     if note.isArchived { ArchivedLabel() }
+                    RowChevron().frame(maxHeight: .infinity)
                 }
             }
             .buttonStyle(.row)
@@ -162,19 +169,18 @@ private struct NoteRow: View {
 // MARK: - Getting ideas in
 
 /// A place to write or paste ideas. What is typed stays until it is added,
-/// even if Quill closes.
+/// even if Quill closes. Tags and a picture stay while the campaign is open.
 struct CaptureBox: View {
     let campaign: Campaign
     let startsTyping: Bool
     let onAdd: ([Note]) -> Void
 
     @Environment(\.modelContext) private var modelContext
+    @Environment(Router.self) private var router
     @AppStorage private var draft: String
     @FocusState private var isTyping: Bool
     @State private var split: NoteSplit?
     @State private var isSplitting = false
-    @State private var tags: [Tag] = []
-    @State private var picture: Data?
     @State private var source: PictureSource?
     @State private var status = PictureStatus.idle
 
@@ -185,7 +191,12 @@ struct CaptureBox: View {
         _draft = AppStorage(wrappedValue: "", "draft.\(campaign.id)")
     }
 
-    private var isEmpty: Bool { picture == nil && draft.allSatisfy(\.isWhitespace) }
+    private var isEmpty: Bool { router.draftPicture == nil && draft.allSatisfy(\.isWhitespace) }
+
+    private var tags: Binding<[Tag]> {
+        Binding(get: { campaign.sortedTags.filter { router.draftTagIDs.contains($0.id) } },
+                set: { router.draftTagIDs = Set($0.map(\.id)) })
+    }
 
     var body: some View {
         IdeaEditor(text: $draft)
@@ -195,39 +206,53 @@ struct CaptureBox: View {
         if let split {
             Button("Split into \(split.pieces(of: draft).count) Notes…", systemImage: "scissors") { isSplitting = true }
         }
-        if let picture {
+        if let picture = router.draftPicture {
             HStack {
                 Thumbnail(data: picture)
                 Spacer()
-                Button("Remove Picture", role: .destructive) { self.picture = nil }.buttonStyle(.borderless)
+                Button("Remove Picture", role: .destructive) { router.draftPicture = nil }.buttonStyle(.borderless)
             }
         }
         PictureStatusLabel(status: status)
-        HStack(spacing: 16) {
-            TagMenu(tags: $tags, campaign: campaign).fixedSize()
-            Menu(picture == nil ? "Add Picture" : "Change Picture") { PictureButtons(source: $source) }
-                .menuStyle(.button)
-                .buttonStyle(.borderless)
-                .fixedSize()
-            Spacer()
-            Button("Add") { add([draft]) }
-                .buttonStyle(.borderedProminent)
-                .keyboardShortcut(.return, modifiers: .command)
-                .disabled(isEmpty)
-                .help("Add to the bank (⌘Return)")
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 16) {
+                Group { extras }.fixedSize()
+                Spacer()
+                addButton
+            }
+            // For large text, or a lot of tags.
+            VStack(alignment: .leading, spacing: 12) {
+                extras
+                addButton.frame(maxWidth: .infinity, alignment: .trailing)
+            }
         }
-        .picturePicker(source: $source, status: $status) { picture = $0 }
+        .picturePicker(source: $source, status: $status) { router.draftPicture = $0 }
         .sheet(isPresented: $isSplitting) {
             if let split { SplitSheet(text: draft, start: split, onAdd: add) }
         }
     }
 
+    @ViewBuilder private var extras: some View {
+        TagMenu(tags: tags, campaign: campaign)
+        Menu(router.draftPicture == nil ? "Add Picture" : "Change Picture") { PictureButtons(source: $source) }
+            .menuStyle(.button)
+            .buttonStyle(.borderless)
+    }
+
+    private var addButton: some View {
+        Button("Add") { add([draft]) }
+            .filledButton()
+            .keyboardShortcut(.return, modifiers: .command)
+            .disabled(isEmpty)
+            .help("Add to the bank (⌘Return)")
+    }
+
     private func add(_ texts: [String]) {
         guard !isEmpty else { return }
-        let notes = Bank.add(texts, picture: picture, tags: tags, to: campaign, context: modelContext)
+        let notes = Bank.add(texts, picture: router.draftPicture, tags: tags.wrappedValue, to: campaign, context: modelContext)
         draft = ""
-        picture = nil
-        tags = []
+        router.draftPicture = nil
+        router.draftTagIDs = []
         status = .idle
         onAdd(notes)
     }
@@ -239,10 +264,8 @@ private struct IdeaEditor: View {
 
     var body: some View {
         TextEditor(text: $text)
-            .font(.body)
+            .growsWithText(from: 64, to: 240)
             .scrollContentBackground(.hidden)
-            .frame(minHeight: 64, maxHeight: 240)
-            .fixedSize(horizontal: false, vertical: true)
             .overlay(alignment: .topLeading) {
                 if text.isEmpty {
                     Text("Write or paste an idea")

@@ -30,6 +30,14 @@ extension ButtonStyle where Self == RowButtonStyle {
     static var row: RowButtonStyle { RowButtonStyle() }
 }
 
+extension View {
+    /// The main button on a card. White text needs a deeper purple behind it
+    /// than the accent has in Dark Mode.
+    func filledButton() -> some View {
+        buttonStyle(.borderedProminent).tint(Color.accentFill)
+    }
+}
+
 /// A square that moves something up or down, such as a track or a stat.
 /// Holding it down keeps going.
 struct StepButton: View {
@@ -176,12 +184,26 @@ struct EmptyHint<Actions: View>: View {
         } actions: {
             actions
         }
+        // A row on the Mac would put it to the left.
+        .frame(maxWidth: .infinity)
     }
 }
 
 extension EmptyHint where Actions == EmptyView {
     init(icon: String, title: String, message: String) {
         self.init(icon: icon, title: title, message: message) {}
+    }
+}
+
+/// For a list that only looks empty.
+struct AllArchivedHint: View {
+    let onShow: () -> Void
+
+    var body: some View {
+        EmptyHint(icon: "archivebox", title: "Everything here is archived",
+                  message: "Open an archived item to read or restore it.") {
+            Button("Show Archived", action: onShow)
+        }
     }
 }
 

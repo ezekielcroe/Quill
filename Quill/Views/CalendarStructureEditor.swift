@@ -1,43 +1,55 @@
 import SwiftData
 import SwiftUI
 
+/// The months, weekdays and years of a campaign's calendar, in Settings.
 struct CalendarStructureEditor: View {
-    @Bindable var calendar: CalendarSystem
+    let calendar: CalendarSystem
     @Environment(\.modelContext) private var modelContext
 
     var body: some View {
         Section {
-            LabeledContent("First year") {
-                YearField(label: "First year", year: $calendar.startingYear).labelsHidden()
+            YearField(label: "First year", year: startingYear).fieldLabel("First year")
+            if !calendar.weekDays.isEmpty {
+                Picker("First year starts on", selection: firstWeekday) {
+                    ForEach(Array(calendar.weekDays.enumerated()), id: \.element.id) { Text($1.name).tag($0) }
+                }
             }
-            LabeledContent("Era") {
-                TextField("Era", text: $calendar.epochName, prompt: Text("Such as AD"))
-                    .labelsHidden()
-                    .multilineTextAlignment(.trailing)
+            HeldField(text: calendar.epochName, action: "Change Era") { calendar.set(\.epochName, to: $0.trimmed) } field: {
+                TextField("Era", text: $0, prompt: Text("Such as AD"))
             }
-
+            .fieldLabel("Era")
             DisclosureGroup("Months (\(calendar.months.count))") {
-                ForEach(Array(calendar.months.enumerated()), id: \.element.id) { index, month in
+                ForEach(calendar.months) { month in
                     HStack {
-                        TextField("Name", text: monthNameBinding(index))
-                        Stepper("\(month.dayCount) days", value: monthDaysBinding(index), in: 1...100)
-                            .fixedSize()
-                        Button("Remove", systemImage: "minus.circle") { removeMonth(at: index) }
-                            .labelStyle(.iconOnly).buttonStyle(.borderless).rowTapTarget()
+                        NameField(name: month.name, kind: "Month") { name in edit(month) { $0.name = name } }
+                        Stepper("\(month.dayCount) days", value: dayCount(of: month), in: 1...100).fixedSize()
+                        RemoveButton(name: month.name) {
+                            change("Remove Month") { calendar.months.removeAll { $0.id == month.id } }
+                        }
                     }
                 }
-                Button("Add Month", systemImage: "plus") { addMonth() }
+                Button("Add Month", systemImage: "plus") {
+                    change("Add Month") {
+                        let last = calendar.months.last?.sortOrder ?? -1
+                        calendar.months.append(CalendarMonth(name: "Month \(calendar.months.count + 1)", dayCount: 30, sortOrder: last + 1))
+                    }
+                }
             }
-
             DisclosureGroup("Weekdays (\(calendar.weekDays.count))") {
-                ForEach(Array(calendar.weekDays.enumerated()), id: \.element.id) { index, _ in
+                ForEach(calendar.weekDays) { day in
                     HStack {
-                        TextField("Name", text: weekdayNameBinding(index))
-                        Button("Remove", systemImage: "minus.circle") { removeWeekday(at: index) }
-                            .labelStyle(.iconOnly).buttonStyle(.borderless).rowTapTarget()
+                        NameField(name: day.name, kind: "Weekday") { name in edit(day) { $0.name = name } }
+                        RemoveButton(name: day.name) {
+                            change("Remove Weekday") { calendar.removeWeekday(day) }
+                        }
                     }
                 }
-                Button("Add Weekday", systemImage: "plus") { addWeekday() }
+                Button("Add Weekday", systemImage: "plus") {
+                    change("Add Weekday") {
+                        let last = calendar.weekDays.last?.sortOrder ?? -1
+                        calendar.weekDays.append(WeekDay(name: "Day \(calendar.weekDays.count + 1)", sortOrder: last + 1))
+                    }
+                }
             }
         } header: {
             Text("Calendar")
@@ -46,75 +58,45 @@ struct CalendarStructureEditor: View {
         }
     }
 
-    // Months
-
-    private func monthNameBinding(_ index: Int) -> Binding<String> {
-        Binding(get: { calendar.months.indices.contains(index) ? calendar.months[index].name : "" },
-                set: { new in
-                    var months = calendar.months
-                    guard months.indices.contains(index) else { return }
-                    months[index].name = new
-                    calendar.months = months
-                })
+    private func change(_ action: String, _ body: () -> Void) {
+        modelContext.performUndoable(action, body)
     }
 
-    private func monthDaysBinding(_ index: Int) -> Binding<Int> {
-        Binding(get: { calendar.months.indices.contains(index) ? calendar.months[index].dayCount : 30 },
-                set: { new in
-                    modelContext.performUndoable("Edit Calendar") {
-                        var months = calendar.months
-                        guard months.indices.contains(index) else { return }
-                        months[index].dayCount = new
-                        calendar.months = months
-                    }
-                })
+    private func edit(_ month: CalendarMonth, _ body: (inout CalendarMonth) -> Void) {
+        if let index = calendar.months.firstIndex(where: { $0.id == month.id }) { body(&calendar.months[index]) }
     }
 
-    private func addMonth() {
-        modelContext.performUndoable("Add Month") {
-            var months = calendar.months
-            months.append(CalendarMonth(name: "Month \(months.count + 1)", dayCount: 30, sortOrder: months.count))
-            calendar.months = months
-        }
+    private func edit(_ day: WeekDay, _ body: (inout WeekDay) -> Void) {
+        if let index = calendar.weekDays.firstIndex(where: { $0.id == day.id }) { body(&calendar.weekDays[index]) }
     }
 
-    private func removeMonth(at index: Int) {
-        modelContext.performUndoable("Remove Month") {
-            var months = calendar.months
-            guard months.indices.contains(index) else { return }
-            months.remove(at: index)
-            for i in months.indices { months[i].sortOrder = i }
-            calendar.months = months
-        }
+    private func dayCount(of month: CalendarMonth) -> Binding<Int> {
+        Binding(get: { month.dayCount }, set: { days in
+            change("Change Month") { edit(month) { $0.dayCount = days } }
+        })
     }
 
-    // Weekdays
-
-    private func weekdayNameBinding(_ index: Int) -> Binding<String> {
-        Binding(get: { calendar.weekDays.indices.contains(index) ? calendar.weekDays[index].name : "" },
-                set: { new in
-                    var days = calendar.weekDays
-                    guard days.indices.contains(index) else { return }
-                    days[index].name = new
-                    calendar.weekDays = days
-                })
+    private var startingYear: Binding<Int> {
+        Binding(get: { calendar.startingYear }, set: { year in
+            change("Change First Year") { calendar.startingYear = year }
+        })
     }
 
-    private func addWeekday() {
-        modelContext.performUndoable("Add Weekday") {
-            var days = calendar.weekDays
-            days.append(WeekDay(name: "Day \(days.count + 1)", sortOrder: days.count))
-            calendar.weekDays = days
-        }
+    private var firstWeekday: Binding<Int> {
+        Binding(get: { calendar.math.weekdayIndex(forEpochDay: 0) ?? 0 }, set: { index in
+            change("Change First Weekday") { calendar.firstWeekday = index }
+        })
     }
+}
 
-    private func removeWeekday(at index: Int) {
-        modelContext.performUndoable("Remove Weekday") {
-            var days = calendar.weekDays
-            guard days.indices.contains(index) else { return }
-            days.remove(at: index)
-            for i in days.indices { days[i].sortOrder = i }
-            calendar.weekDays = days
-        }
+private struct RemoveButton: View {
+    let name: String
+    let action: () -> Void
+
+    var body: some View {
+        Button("Remove \(name)", systemImage: "minus.circle", action: action)
+            .labelStyle(.iconOnly)
+            .buttonStyle(.borderless)
+            .rowTapTarget()
     }
 }
