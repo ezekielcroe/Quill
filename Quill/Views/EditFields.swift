@@ -127,13 +127,8 @@ struct YearField: View {
 }
 
 extension View {
-    func numberEntry(width: CGFloat) -> some View {
-        multilineTextAlignment(.trailing)
-            .frame(width: width)
-            #if os(iOS)
-            .keyboardType(.numbersAndPunctuation)
-            #endif
-    }
+    /// The width is for text at its usual size, and grows with larger text.
+    func numberEntry(width: CGFloat) -> some View { modifier(NumberEntry(width: width)) }
 
     /// Makes a text editor as tall as its text, within limits, so that the
     /// GM sees all of what they are about to share.
@@ -145,6 +140,20 @@ extension View {
     /// only while the field is empty.
     func fieldLabel(_ label: String) -> some View {
         LabeledContent(label) { labelsHidden().multilineTextAlignment(.trailing) }
+    }
+}
+
+private struct NumberEntry: ViewModifier {
+    let width: CGFloat
+    @ScaledMetric private var textScale: CGFloat = 1
+
+    func body(content: Content) -> some View {
+        content
+            .multilineTextAlignment(.trailing)
+            .frame(width: width * textScale)
+            #if os(iOS)
+            .keyboardType(.numbersAndPunctuation)
+            #endif
     }
 }
 

@@ -20,15 +20,7 @@ struct CalendarStructureEditor: View {
             }
             .fieldLabel("Era")
             DisclosureGroup("Months (\(calendar.months.count))") {
-                ForEach(calendar.months) { month in
-                    HStack {
-                        NameField(name: month.name, kind: "Month") { name in edit(month) { $0.name = name } }
-                        Stepper("\(month.dayCount) days", value: dayCount(of: month), in: 1...100).fixedSize()
-                        RemoveButton(name: month.name) {
-                            change("Remove Month") { calendar.removeMonth(month) }
-                        }
-                    }
-                }
+                MonthRows(calendar: calendar)
                 Button("Add Month", systemImage: "plus") {
                     change("Add Month") {
                         let last = calendar.months.last?.sortOrder ?? -1
@@ -40,6 +32,7 @@ struct CalendarStructureEditor: View {
                 ForEach(calendar.weekDays) { day in
                     HStack {
                         NameField(name: day.name, kind: "Weekday") { name in edit(day) { $0.name = name } }
+                            .labelsHidden()
                         RemoveButton(name: day.name) {
                             change("Remove Weekday") { calendar.removeWeekday(day) }
                         }
@@ -65,18 +58,8 @@ struct CalendarStructureEditor: View {
         modelContext.performUndoable(action, body)
     }
 
-    private func edit(_ month: CalendarMonth, _ body: (inout CalendarMonth) -> Void) {
-        if let index = calendar.months.firstIndex(where: { $0.id == month.id }) { body(&calendar.months[index]) }
-    }
-
     private func edit(_ day: WeekDay, _ body: (inout WeekDay) -> Void) {
         if let index = calendar.weekDays.firstIndex(where: { $0.id == day.id }) { body(&calendar.weekDays[index]) }
-    }
-
-    private func dayCount(of month: CalendarMonth) -> Binding<Int> {
-        Binding(get: { month.dayCount }, set: { days in
-            change("Change Month") { edit(month) { $0.dayCount = days } }
-        })
     }
 
     private var firstWeekday: Binding<Int> {

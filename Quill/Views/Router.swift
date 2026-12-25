@@ -95,6 +95,8 @@ final class Router {
     var path: [Destination] = []
     /// What to open once its section is on screen.
     private var waiting: Destination?
+    /// Where the GM was when an iPhone Duo closed on another section.
+    private var placeBeforeClosing: (root: Destination?, path: [Destination])?
 
     // What goes with the idea being written, kept until it is added.
     var draftTagIDs: Set<UUID> = []
@@ -120,6 +122,14 @@ final class Router {
         if !path.isEmpty { path.removeLast() }
     }
 
+    /// The idea is in the bank. Its sheet closes too, even one that is waiting
+    /// for an iPhone Duo to open again.
+    func finishDraft() {
+        draftTagIDs = []
+        draftPicture = nil
+        isWritingNote = false
+    }
+
     /// Goes anywhere, with the way back that the sidebar would give.
     func jump(to destination: Destination) {
         let isShowing = root == destination.root
@@ -128,6 +138,27 @@ final class Router {
         // In a narrow window, SwiftUI empties `path` while a section slides
         // in, so a record in another section waits until it has.
         if isShowing { path = [destination] } else { waiting = destination }
+    }
+
+    /// An iPhone Duo is closing, which leaves only the bank. A note that is
+    /// open stays open.
+    func leaveForBank() {
+        guard root != .bank else {
+            path.removeAll { $0.root != .bank }
+            return
+        }
+        placeBeforeClosing = (root, path)
+        root = .bank
+    }
+
+    /// It is open again. The GM goes back to where they were, unless they
+    /// opened a note in the meantime.
+    func comeBack() {
+        guard let place = placeBeforeClosing else { return }
+        placeBeforeClosing = nil
+        guard path.isEmpty else { return }
+        root = place.root
+        path = place.path
     }
 
     func sectionAppeared(_ section: Destination) {

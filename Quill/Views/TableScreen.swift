@@ -8,36 +8,28 @@ struct TableScreen: View {
 
     @Environment(Router.self) private var router
     @State private var notice: Notice?
+    // The width grows with the text size, so large text gets fewer columns.
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
-    #endif
-    /// Grows with the text size, so large text gets fewer columns.
-    #if os(iOS)
-    @ScaledMetric private var narrowestColumn: CGFloat = 340
+    @ScaledMetric private var narrowestColumn: CGFloat = 296
     #else
     @ScaledMetric private var narrowestColumn: CGFloat = 320
     #endif
 
     var body: some View {
-        let stats = campaign.orderedStats
-        ScrollView {
-            TableColumns(hasStats: !stats.isEmpty, narrowest: narrowestColumn) {
-                if let calendar = campaign.calendarSystem, calendar.math.isValid {
-                    TodayPanel(calendar: calendar, campaign: campaign).tablePanel(.today)
+        let hasStats = campaign.hasStatsToShow
+        CardPage { fold in
+            TableColumns(hasStats: hasStats, narrowest: narrowestColumn, fold: fold) {
+                if let calendar = campaign.usableCalendar {
+                    TodayCard(calendar: calendar, campaign: campaign).tablePanel(.today)
                 }
                 SessionPanel(campaign: campaign).tablePanel(.session)
                 ReadyPanel(campaign: campaign, notice: $notice).tablePanel(.ready)
                 ProgressPanel(campaign: campaign).tablePanel(.progress)
-                if !stats.isEmpty, !campaign.orderedPlayers.isEmpty {
-                    StatsPanel(players: campaign.orderedPlayers, stats: stats).tablePanel(.stats)
-                }
+                if hasStats { StatsPanel(campaign: campaign).tablePanel(.stats) }
                 SharedPanel(campaign: campaign).tablePanel(.shared)
             }
-            .frame(maxWidth: 1440)
-            .padding(20)
-            .frame(maxWidth: .infinity)
         }
-        .background(.page)
         .navigationTitle("Table")
         .toolbar {
             // The sidebar has this button too, whenever it is open.
@@ -56,65 +48,6 @@ struct TableScreen: View {
         if sizeClass == .compact { return true }
         #endif
         return router.columns == .detailOnly
-    }
-}
-
-// MARK: - Today
-
-/// The date, what falls on it, and what is coming.
-private struct TodayPanel: View {
-    @Bindable var calendar: CalendarSystem
-    let campaign: Campaign
-
-    @Environment(Router.self) private var router
-    @Environment(\.modelContext) private var modelContext
-
-    var body: some View {
-        let today = calendar.currentEpochDay
-        Panel("Today") {
-            HStack(spacing: 8) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(calendar.displayString(forEpochDay: today)).font(.headline)
-                    DayDetails(day: today, calendar: calendar)
-                }
-                Spacer()
-                StepButton(title: "Go back a day", systemImage: "minus", isEnabled: true) { move(by: -1) }
-                StepButton(title: "Go to the next day", systemImage: "plus", isEnabled: true) { move(by: 1) }
-            }
-            ForEach(campaign.events(on: today)) { event in
-                HStack {
-                    Button { router.open(.event(event.id)) } label: {
-                        HStack(spacing: 12) {
-                            Text(event.name)
-                            RowChevron()
-                        }
-                    }
-                    .buttonStyle(.row)
-                    ShareMenu(item: event, campaign: campaign)
-                }
-            }
-            if let next = campaign.nextEvent(after: today), let start = next.startEpochDay {
-                Button { router.open(.event(next.id)) } label: {
-                    HStack {
-                        Text("Next: \(next.name)")
-                        Spacer()
-                        Text(start - today == 1 ? "Tomorrow" : "In \(start - today) days")
-                        RowChevron()
-                    }
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                }
-                .buttonStyle(.row)
-            }
-        } accessory: {
-            ShownToPlayersToggle(isShown: $calendar.isDateShared)
-                .rowTapTarget()
-                .accessibilityHint("Shows the date and the moon on every player's page")
-        }
-    }
-
-    private func move(by days: Int) {
-        modelContext.performUndoable("Change Today's Date") { calendar.currentEpochDay += days }
     }
 }
 
@@ -140,15 +73,21 @@ private struct ReadyPanel: View {
                 ReadyRow(handout: $0, campaign: campaign, notice: $notice)
             }
             ShowAllButton(total: handouts.count, isShowingAll: $isShowingAll)
-            HStack(spacing: 24) {
-                Button("From the Bank…", systemImage: "tray") { isChoosingNote = true }.rowTapTarget()
-                NewHandoutButton(owner: nil, campaign: campaign).rowTapTarget()
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 24) { makers }
+                VStack(alignment: .leading, spacing: 20) { makers }.padding(.vertical, 4)
             }
+            .lineLimit(1)
             .buttonStyle(.borderless)
         }
         .sheet(isPresented: $isChoosingNote) {
             ShareFromBankSheet(campaign: campaign) { notice = .shared($0, in: campaign) }
         }
+    }
+
+    @ViewBuilder private var makers: some View {
+        Button("From the Bank…", systemImage: "tray") { isChoosingNote = true }.rowTapTarget()
+        NewHandoutButton(owner: nil, campaign: campaign).rowTapTarget()
     }
 }
 
@@ -157,18 +96,13 @@ private struct ReadyRow: View {
     let campaign: Campaign
     @Binding var notice: Notice?
 
-    @Environment(Router.self) private var router
     @Environment(\.modelContext) private var modelContext
 
     var body: some View {
         HStack(spacing: 12) {
-            Button { router.open(.handout(handout.id)) } label: {
-                HStack(spacing: 12) {
-                    HandoutLabel(handout: handout, showsOwner: true)
-                    RowChevron()
-                }
+            RowLink(to: .handout(handout.id)) {
+                HandoutLabel(handout: handout, campaign: campaign, showsOwner: true)
             }
-            .buttonStyle(.row)
             Menu("Share") {
                 Button("Party") { share(with: .party) }
                 if !campaign.orderedPlayers.isEmpty { Divider() }
@@ -206,21 +140,18 @@ private struct SharedPanel: View {
                 Text("Nothing yet.").font(.subheadline).foregroundStyle(.secondary)
             }
             ForEach(shared.prefix(isShowingAll ? .max : ShowAllButton.few)) { entry in
+                let destination = Destination.record(entry.item)
                 HStack(spacing: 12) {
-                    Button { router.open(.record(entry.item)) } label: {
-                        HStack(spacing: 12) {
-                            Image(systemName: Destination.record(entry.item).systemImage)
-                                .foregroundStyle(.secondary)
-                                .frame(width: 24)
-                                .accessibilityLabel(Destination.record(entry.item).label)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(entry.item.name)
-                                Text(Self.time(entry.date)).font(.subheadline).foregroundStyle(.secondary)
-                            }
-                            RowChevron()
+                    RowLink(to: destination) {
+                        Image(systemName: destination.systemImage)
+                            .foregroundStyle(Color.seen)
+                            .frame(width: 24)
+                            .accessibilityLabel(destination.label)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(entry.item.name).font(.story(.body))
+                            Text(Self.time(entry.date)).font(.subheadline).foregroundStyle(.secondary)
                         }
                     }
-                    .buttonStyle(.row)
                     ShareMenu(item: entry.item, campaign: campaign)
                 }
             }
@@ -268,37 +199,13 @@ private struct ProgressPanel: View {
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
-            ForEach(threads) { ThreadProgress(thread: $0, campaign: campaign) }
+            ForEach(threads) { ThreadCard(thread: $0, campaign: campaign) }
             if !threads.isEmpty, !tracks.isEmpty {
                 Text("Other tracks").font(.subheadline).foregroundStyle(.secondary).accessibilityAddTraits(.isHeader)
             }
-            ForEach(tracks) { TrackRow(track: $0, campaign: campaign, namesAudience: false) }
+            ForEach(tracks) { TrackRow(track: $0, campaign: campaign) }
         } accessory: {
             NewTrackButton(campaign: campaign).buttonStyle(.borderless).rowTapTarget()
-        }
-    }
-}
-
-private struct ThreadProgress: View {
-    let thread: StoryThread
-    let campaign: Campaign
-
-    @Environment(Router.self) private var router
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 12) {
-                Button { router.open(.thread(thread.id)) } label: {
-                    HStack(spacing: 12) {
-                        Text(thread.name).fontWeight(.medium)
-                        RowChevron()
-                    }
-                }
-                .buttonStyle(.row)
-                ShareMenu(item: thread, campaign: campaign, namesAudience: false)
-            }
-            .recordMenu(for: thread)
-            ForEach(thread.activeTracks) { TrackRow(track: $0, campaign: campaign, namesAudience: false) }
         }
     }
 }
@@ -306,18 +213,21 @@ private struct ThreadProgress: View {
 // MARK: - Players
 
 private struct StatsPanel: View {
-    let players: [Player]
-    let stats: [Stat]
+    let campaign: Campaign
+
+    @Environment(TableHost.self) private var host
 
     var body: some View {
+        let stats = campaign.orderedStats
         Panel("Players") {
-            ForEach(players) { player in
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(player.name).fontWeight(.medium)
-                        Text(player.characterName).font(.subheadline).foregroundStyle(.secondary)
+            ForEach(campaign.orderedPlayers) { player in
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 8) {
+                        PlayerToken(player: player, campaign: campaign, isLit: host.isConnected(player))
+                        Text(player.name).font(.headline)
+                        Text(player.characterName).font(.story(.subheadline)).foregroundStyle(.secondary).lineLimit(1)
                     }
-                    StatGrid(player: player, stats: stats)
+                    StatSummary(player: player, stats: stats)
                     ForEach(stats) { stat in
                         let note = player.line(for: stat).note
                         if !note.isEmpty { Text("\(stat.name): \(note)").font(.subheadline).foregroundStyle(.secondary) }

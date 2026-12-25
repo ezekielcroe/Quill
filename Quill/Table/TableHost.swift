@@ -43,6 +43,8 @@ final class TableHost {
 
     func isHosting(_ campaign: Campaign) -> Bool { self.campaign?.id == campaign.id }
 
+    func isConnected(_ player: Player) -> Bool { connectedPlayerIDs.contains(player.id) }
+
     func start(_ campaign: Campaign) {
         stop()
         self.campaign = campaign

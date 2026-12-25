@@ -19,6 +19,11 @@ struct ShownToPlayersToggle: View {
             }
         }
         .toggleStyle(.button)
+        .controlSize(.small)
+        .tint(.seen)
+        .fixedSize()
+        .rowTapTarget()
+        // A tap target can shrink below what it holds.
         .fixedSize()
     }
 }
@@ -28,7 +33,7 @@ struct ShownToPlayersToggle: View {
 struct ShareMenu: View {
     let item: any Shareable
     let campaign: Campaign
-    /// Without names, only the icon shows, for rows with little room.
+    /// Without names, everybody together is one icon, for rows with little room.
     var namesAudience = true
 
     @Environment(\.modelContext) private var modelContext
@@ -70,23 +75,45 @@ struct PlayerToggles: View {
     }
 }
 
-/// Who can see something, in words and an icon.
+/// Who can see something: a token for each player, or words where there are too
+/// many of them. Whatever players can see is teal, on every screen.
 struct AudienceLabel: View {
     let audience: Audience
     let campaign: Campaign
     var showsNames = true
 
     var body: some View {
+        let players = campaign.orderedPlayers.filter { audience.includes(player: $0.id) }
         // A Label would be restyled by forms and menus, which hides its text.
         HStack(spacing: 4) {
-            Image(systemName: audience.iconName)
-            if showsNames { Text(audience.shortNames(in: campaign)).lineLimit(1) }
+            if showsTokens, !players.isEmpty, players.count <= (showsNames ? TokenRow.most : 2) {
+                TokenRow(players: players, campaign: campaign)
+            } else {
+                Image(systemName: audience.iconName)
+                if showsNames { Text(audience.shortNames(in: campaign)).lineLimit(1) }
+            }
         }
         .font(.subheadline)
         // The hierarchical `.secondary` would fade the tint inside a button.
-        .foregroundStyle(audience.kind == .gmOnly ? AnyShapeStyle(Color.secondary) : AnyShapeStyle(.tint))
+        .foregroundStyle(audience.reachesNobody(in: campaign.roster) ? Color.secondary : Color.seen)
         .accessibilityElement()
         .accessibilityLabel(audience.names(in: campaign))
+    }
+
+    /// A Mac menu shows only the first piece of text in its label.
+    private var showsTokens: Bool {
+        #if os(macOS)
+        false
+        #else
+        true
+        #endif
+    }
+}
+
+extension Shareable {
+    /// Teal once a player can see it, and the GM's own colour until then.
+    func tint(in campaign: Campaign) -> Color {
+        audience.reachesNobody(in: campaign.roster) ? .accent : .seen
     }
 }
 

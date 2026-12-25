@@ -57,6 +57,13 @@ nonisolated struct Moon: Codable, Identifiable, Hashable, Sendable {
         return Phase(rawValue: (Int(index) + 4) % 4 * 2 + (isOnThisDay ? 0 : 1)) ?? .new
     }
 
+    /// How far through its cycle the moon is at noon, from 0 for new, through
+    /// 0.5 for full, to just under 1.
+    func age(on day: Int) -> Double {
+        let turns = (Double(day) + 0.5 - newMoon) / cycle
+        return turns - turns.rounded(.down)
+    }
+
     /// Lines the cycle up so that a day has a phase.
     mutating func set(_ phase: Phase, on day: Int) {
         newMoon = Double(day) + 0.5 - cycle * Double(phase.rawValue) / 8

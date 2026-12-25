@@ -172,6 +172,29 @@ struct SharingTests {
         #expect(!page(for: ana).contains("secret"))
     }
 
+    @Test func restoredItemsComeBackAsGMOnly() {
+        for item in shareable {
+            share(item, with: .party)
+            context.performUndoable("Archive Item") { item.isArchived = true }
+            context.undoManager?.removeAllActions()
+            context.performUndoable("Restore Item") { ShareService.restore(item, context: context) }
+            #expect(!item.isArchived)
+            #expect(item.audience == .gmOnly)
+            #expect(campaign.shareHistory.first?.summary(in: campaign) == "Taken back from the party")
+        }
+        #expect(!page(for: ana).contains("secret"))
+        #expect(context.undoManager?.undoActionName == "Restore Item")
+        context.undoManager?.undo()
+        #expect(letter.isArchived && letter.audience == .party)
+    }
+
+    @Test func restoringWhatWasNeverSharedAddsNoHistory() {
+        letter.isArchived = true
+        ShareService.restore(letter, context: context)
+        #expect(!letter.isArchived)
+        #expect(campaign.shareHistory.isEmpty)
+    }
+
     // MARK: History
 
     @Test func historyRecordsWhoGainedAndLostAccess() {
@@ -183,6 +206,19 @@ struct SharingTests {
 
         let lines = campaign.shareHistory.reversed().map { "\($0.isTakenBack ? "-" : "+")\($0.audience.names(in: campaign))" }
         #expect(lines == ["+Ana", "+Ben", "-Ana", "-Ben"])
+    }
+
+    @Test func historyNamesPlayersEvenOneCalledParty() throws {
+        share(letter, with: .only([ana.id]))
+        ana.name = "Party"
+        #expect(campaign.shareHistory.first?.summary(in: campaign) == "Shared with Party")
+        share(letter, with: .party)
+        share(letter, with: .gmOnly)
+        #expect(campaign.shareHistory.first?.summary(in: campaign) == "Taken back from the party")
+        share(letter, with: .only([ben.id]))
+        context.delete(ben)
+        try context.save()
+        #expect(campaign.shareHistory.first?.summary(in: campaign) == "Shared with a removed player")
     }
 
     @Test func undoTakesBackTheShareAndItsHistory() throws {

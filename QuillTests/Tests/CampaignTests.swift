@@ -75,6 +75,19 @@ struct CampaignTests {
         #expect(track.summary == "2 of 6")
     }
 
+    /// VoiceOver can ask for one more step than there is.
+    @Test func aTrackThatCannotMoveLeavesNothingToUndo() throws {
+        let track = Track(name: "The flood", limit: 2)
+        context.insert(track)
+        try context.save()
+        context.undoManager?.removeAllActions()
+        #expect(!track.canMove(by: -1) && track.canMove(by: 1))
+        context.move(track, by: -1)
+        #expect(track.amount == 0 && context.undoManager?.canUndo == false)
+        context.move(track, by: 1)
+        #expect(track.amount == 1 && context.undoManager?.canUndo == true)
+    }
+
     @Test func undoReversesAMove() throws {
         let track = add(Track(name: "The Watch", limit: 6), \.campaign)
         try context.save()

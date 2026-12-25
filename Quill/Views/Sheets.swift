@@ -58,8 +58,7 @@ struct NameSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form { NewNameField(name: $name).onSubmit(create) }
-                .formStyle(.grouped)
+            PageForm { NewNameField(name: $name).onSubmit(create) }
                 .navigationTitle(title)
                 .sheetButtons("Add", isDisabled: name.trimmed.isEmpty, action: create)
         }

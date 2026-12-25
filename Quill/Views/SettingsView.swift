@@ -8,7 +8,7 @@ struct SettingsView: View {
     @State private var isConfirming = false
 
     var body: some View {
-        Form {
+        PageForm {
             Section("Campaign") {
                 NameField(for: campaign, \.name, kind: "Campaign").fieldLabel("Name")
                 HeldField(text: campaign.campaignDescription, action: "Change Description", tidy: \.trimmed) { campaign.set(\.campaignDescription, to: $0) } field: {
@@ -24,7 +24,6 @@ struct SettingsView: View {
                 Button("Delete Campaign…", role: .destructive) { isConfirming = true }
             }
         }
-        .formStyle(.grouped)
         .navigationTitle("Settings")
         .campaignDeletion(of: campaign, isConfirming: $isConfirming, beforeDeleting: onClose)
     }

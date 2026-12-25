@@ -8,53 +8,46 @@ struct PlayersView: View {
     @Environment(\.modelContext) private var modelContext
     @State private var isAdding = false
     @State private var shownPlayer: Player?
+    /// A table with a maximum fits in this.
+    @ScaledMetric private var narrowestCard: CGFloat = 360
 
     var body: some View {
         let players = campaign.orderedPlayers
         let stats = campaign.orderedStats
-        Form {
+        CardPage { fold in
             if players.isEmpty {
                 EmptyHint(icon: "person.2", title: "No players yet",
                           message: "Add the people at your table, then share things with each of them.") {
-                    Button("Add Player") { isAdding = true }
+                    Button("Add Player") { isAdding = true }.filledButton()
                 }
-                .listRowBackground(Color.clear)
             } else {
-                Section {
-                    ForEach(players) { player in
-                        PlayerRow(player: player, campaign: campaign, hasTable: !stats.isEmpty) { shownPlayer = player }
-                    }
-                } header: {
-                    if !stats.isEmpty {
-                        HStack {
-                            Text("Stats")
-                            Spacer()
-                            StatColumnsMenu(campaign: campaign)
+                VStack(alignment: .leading, spacing: 12) {
+                    CardColumns(narrowest: narrowestCard, fold: fold) {
+                        ForEach(players) { player in
+                            PlayerCard(player: player, campaign: campaign, hasTable: !stats.isEmpty) { shownPlayer = player }.card()
                         }
                     }
-                } footer: {
                     if !stats.isEmpty {
-                        Text("Every table has the same stats. A value can be a number, a die such as d8 or a few words, and typing -7 over a number takes 7 away. Leave it empty if a player doesn't use it. Players see their own value and max for the stats you show them.")
+                        Footnote("Every table has the same stats. A value can be a number, a die such as d8 or a few words, and typing -7 over a number takes 7 away. Leave it empty if a player doesn't use it. Players see their own value and max for the stats you show them.")
                     }
                 }
             }
             if players.isEmpty || stats.isEmpty {
-                Section {
+                Panel("Stats") {
                     StatTable(campaign: campaign, player: nil)
-                } header: {
-                    Text("Stats")
-                } footer: {
-                    Text(stats.isEmpty
-                         ? "Add whatever you want to keep an eye on, and each player gets a table for it. If they keep their own sheets, leave this empty."
-                         : "Each player you add gets a table with these stats.")
+                    Footnote(stats.isEmpty
+                             ? "Add whatever you want to keep an eye on, and each player gets a table for it. If they keep their own sheets, leave this empty."
+                             : "Each player you add gets a table with these stats.")
                 }
             }
         }
-        .formStyle(.grouped)
         .navigationTitle("Players")
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button("Add Player", systemImage: "plus") { isAdding = true }
+            }
+            if !players.isEmpty, !stats.isEmpty {
+                ToolbarItem(placement: .secondaryAction) { StatColumnsMenu(campaign: campaign) }
             }
         }
         .sheet(isPresented: $isAdding) {
@@ -66,31 +59,41 @@ struct PlayersView: View {
                 }
             }
         }
-        .sheet(item: $shownPlayer) { player in
-            NavigationStack { PlayerCodeView(campaign: campaign, player: player) }
-        }
+        .sheet(item: $shownPlayer) { PlayerCodeSheet(campaign: campaign, player: $0) }
     }
 }
 
-private struct PlayerRow: View {
+private struct Footnote: View {
+    let text: String
+
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        Text(text).font(.footnote).foregroundStyle(.secondary).frame(maxWidth: 640, alignment: .leading).padding(.horizontal, 4)
+    }
+}
+
+private struct PlayerCard: View {
     let player: Player
     let campaign: Campaign
     let hasTable: Bool
     let onShowCode: () -> Void
 
+    @Environment(TableHost.self) private var host
     @Environment(\.modelContext) private var modelContext
     @State private var isConfirming = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 12) {
+                PlayerToken(player: player, campaign: campaign, isLit: host.isConnected(player))
                 VStack(alignment: .leading, spacing: 2) {
                     NameField("Player", for: player, \.name, kind: "Player")
                         .font(.headline)
                     HeldField(text: player.characterName, action: "Rename Character", tidy: \.trimmed) { player.set(\.characterName, to: $0) } field: {
                         TextField("Character", text: $0, prompt: Text("Add a character"))
                     }
-                    .font(.subheadline)
+                    .font(.story(.subheadline))
                     .foregroundStyle(.secondary)
                 }
                 .labelsHidden()
@@ -107,8 +110,6 @@ private struct PlayerRow: View {
             }
             if hasTable { StatTable(campaign: campaign, player: player) }
         }
-        .padding(.vertical, hasTable ? 4 : 0)
-        .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
         .alert("Remove \(player.name)?", isPresented: $isConfirming) {
             Button("Remove Player", role: .destructive) {
                 modelContext.performForGood { modelContext.delete(player) }

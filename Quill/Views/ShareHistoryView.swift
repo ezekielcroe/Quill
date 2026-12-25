@@ -6,13 +6,13 @@ struct ShareHistoryView: View {
 
     var body: some View {
         let history = campaign.shareHistory
-        Form {
+        PageForm {
             ForEach(history) { record in
                 HStack(alignment: .firstTextBaseline) {
-                    VStack(alignment: .leading) {
-                        Text(record.itemName)
-                        Label(summary(of: record), systemImage: record.isTakenBack ? "eye.slash" : "eye")
-                            .font(.subheadline).foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(record.itemName).font(.story(.body))
+                        Label(record.summary(in: campaign), systemImage: record.isTakenBack ? "eye.slash" : "eye")
+                            .font(.subheadline).foregroundStyle(record.isTakenBack ? Color.secondary : Color.seen)
                     }
                     Spacer()
                     Text(record.date, format: .dateTime.day().month().hour().minute())
@@ -21,7 +21,6 @@ struct ShareHistoryView: View {
                 .accessibilityElement(children: .combine)
             }
         }
-        .formStyle(.grouped)
         .navigationTitle("Sharing History")
         .overlay {
             if history.isEmpty {
@@ -30,14 +29,18 @@ struct ShareHistoryView: View {
             }
         }
     }
+}
 
-    private func summary(of record: ShareRecord) -> String {
-        let audience = record.audience
-        let names = switch audience.names(in: campaign) {
-        case "Party": "the party"
-        case "Nobody": "a removed player"
-        case let names: names
+extension ShareRecord {
+    /// "Shared with Ana and Ben".
+    func summary(in campaign: Campaign) -> String {
+        let names = if audience.kind == .party {
+            "the party"
+        } else if audience.reachesNobody(in: campaign.roster) {
+            "a removed player"
+        } else {
+            audience.names(in: campaign)
         }
-        return record.isTakenBack ? "Taken back from \(names)" : "Shared with \(names)"
+        return isTakenBack ? "Taken back from \(names)" : "Shared with \(names)"
     }
 }

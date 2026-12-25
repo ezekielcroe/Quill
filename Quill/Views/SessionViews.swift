@@ -26,9 +26,7 @@ struct SessionPanel: View {
         } accessory: {
             if host.isHosting(campaign) { menu }
         }
-        .sheet(item: $shownPlayer) { player in
-            NavigationStack { PlayerCodeView(campaign: campaign, player: player) }
-        }
+        .sheet(item: $shownPlayer) { PlayerCodeSheet(campaign: campaign, player: $0) }
     }
 
     private var startRow: some View {
@@ -62,11 +60,9 @@ struct SessionPanel: View {
                 Label("This device isn't on a network. Join Wi\u{2011}Fi or turn on Personal Hotspot, and the codes will appear.",
                       systemImage: "wifi.slash")
             }
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 136), spacing: 8)], alignment: .leading, spacing: 8) {
+            CardColumns(narrowest: 112, spacing: 8) {
                 ForEach(campaign.orderedPlayers) { player in
-                    SessionPlayer(player: player, isConnected: host.connectedPlayerIDs.contains(player.id)) {
-                        shownPlayer = player
-                    }
+                    SessionPlayer(player: player, campaign: campaign) { shownPlayer = player }
                 }
             }
             .padding(.vertical, 4)
@@ -91,37 +87,33 @@ struct SessionPanel: View {
 /// Whether a player has the page open. Opens their code.
 private struct SessionPlayer: View {
     let player: Player
-    let isConnected: Bool
+    let campaign: Campaign
     let onShowCode: () -> Void
 
+    @Environment(TableHost.self) private var host
+
     var body: some View {
+        let isConnected = host.isConnected(player)
         Button(action: onShowCode) {
             HStack(spacing: 8) {
-                Image(systemName: isConnected ? "checkmark.circle.fill" : "qrcode")
-                    .foregroundStyle(isConnected ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
-                    .frame(width: 24)
+                PlayerToken(player: player, campaign: campaign, isLit: isConnected)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(player.name).lineLimit(1)
-                    Text(isConnected ? "Connected" : "Show code").font(.caption).foregroundStyle(.secondary)
+                    Text(isConnected ? "Connected" : "Show code").font(.caption).foregroundStyle(isConnected ? Color.seen : Color.accent)
                 }
             }
-            .padding(.horizontal, 8)
             .frame(minHeight: 44)
         }
         .buttonStyle(.row)
-        .overlay { RoundedRectangle(cornerRadius: 12).stroke(.separator) }
-        .accessibilityElement()
-        .accessibilityAddTraits(.isButton)
         .accessibilityLabel("Code for \(player.name)")
         .accessibilityValue(isConnected ? "Connected" : "Not connected")
-        .accessibilityAction(.default, onShowCode)
     }
 }
 
 // MARK: - Player code
 
 /// One player's code, large enough to scan across a table.
-struct PlayerCodeView: View {
+struct PlayerCodeSheet: View {
     let campaign: Campaign
     let player: Player
 
@@ -131,52 +123,54 @@ struct PlayerCodeView: View {
     @State private var isConfirmingReset = false
 
     var body: some View {
-        VStack(spacing: 16) {
-            if let link = host.link(for: player) {
-                QRCode(text: link.absoluteString, label: "Code for \(player.name)")
-                    .frame(maxWidth: 360, maxHeight: 360)
-                Text(host.connectedPlayerIDs.contains(player.id)
-                     ? "\(player.name) is connected."
-                     : "Scan this with \(player.name)'s phone camera.")
-                    .font(.headline)
-                Text(link.absoluteString)
-                    .font(.footnote.monospaced())
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                    .textSelection(.enabled)
-            } else {
-                EmptyHint(icon: "qrcode", title: "No code right now",
-                          message: "Codes appear while you host and this device is on a network.") {
-                    if host.campaign == nil { Button("Start Hosting") { host.start(campaign) } }
-                }
-            }
-        }
-        .padding(24)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .navigationTitle(player.name)
-        #if os(iOS)
-        .navigationBarTitleDisplayMode(.inline)
-        #else
-        .frame(minWidth: 440, minHeight: 520)
-        #endif
-        .toolbar {
-            ToolbarItem(placement: .confirmationAction) {
-                Button("Done") { dismiss() }
-            }
-            ToolbarItem {
-                Menu("More", systemImage: "ellipsis.circle") {
-                    SendNotesButton(campaign: campaign, player: player)
-                    Button("Reset Link…", systemImage: "arrow.triangle.2.circlepath", role: .destructive) {
-                        isConfirmingReset = true
+        NavigationStack {
+            VStack(spacing: 16) {
+                if let link = host.link(for: player) {
+                    QRCode(text: link.absoluteString, label: "Code for \(player.name)")
+                        .frame(maxWidth: 360, maxHeight: 360)
+                    Text(host.isConnected(player)
+                         ? "\(player.name) is connected."
+                         : "Scan this with \(player.name)'s phone camera.")
+                        .font(.headline)
+                    Text(link.absoluteString)
+                        .font(.footnote.monospaced())
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .textSelection(.enabled)
+                } else {
+                    EmptyHint(icon: "qrcode", title: "No code right now",
+                              message: "Codes appear while you host and this device is on a network.") {
+                        if host.campaign == nil { Button("Start Hosting") { host.start(campaign) } }
                     }
                 }
             }
-        }
-        .alert("Reset \(player.name)'s link?", isPresented: $isConfirmingReset) {
-            Button("Reset Link", role: .destructive, action: resetLink)
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("The old link stops working at once, and \(player.name) scans a new code.")
+            .padding(24)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .navigationTitle(player.name)
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #else
+            .frame(minWidth: 440, minHeight: 520)
+            #endif
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+                ToolbarItem {
+                    Menu("More", systemImage: "ellipsis.circle") {
+                        SendNotesButton(campaign: campaign, player: player)
+                        Button("Reset Link…", systemImage: "arrow.triangle.2.circlepath", role: .destructive) {
+                            isConfirmingReset = true
+                        }
+                    }
+                }
+            }
+            .alert("Reset \(player.name)'s link?", isPresented: $isConfirmingReset) {
+                Button("Reset Link", role: .destructive, action: resetLink)
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("The old link stops working at once, and \(player.name) scans a new code.")
+            }
         }
     }
 

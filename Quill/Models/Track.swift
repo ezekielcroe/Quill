@@ -66,12 +66,16 @@ final class Track: Shareable {
 
     // MARK: Moving it
 
-    /// Moves a number or segments, staying between zero and the limit.
+    /// Where a move would leave a number or segments, which stay between zero
+    /// and the limit.
+    private func amount(movedBy change: Int) -> Int { min(max(amount + change, 0), limit ?? .max) }
+
+    func canMove(by change: Int) -> Bool { amount(movedBy: change) != amount }
+
     /// Returns nil if it can't move that way.
     @discardableResult
     func move(by change: Int) -> TrackStep? {
-        let result = min(max(amount + change, 0), limit ?? .max)
-        return result == amount ? nil : addStep(amount: result)
+        canMove(by: change) ? addStep(amount: amount(movedBy: change)) : nil
     }
 
     @discardableResult

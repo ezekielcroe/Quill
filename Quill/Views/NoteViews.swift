@@ -12,10 +12,11 @@ struct NoteDetailView: View {
     @State private var notice: Notice?
 
     var body: some View {
-        Form {
+        RecordPage {
             Section {
                 HeldField(text: note.text, action: "Change Note", isHeld: false) { note.set(\.text, to: $0) } field: {
                     TextEditor(text: $0, selection: $selection)
+                        .font(.story(.body))
                         .growsWithText(from: 200)
                         .accessibilityLabel("Text")
                 }
@@ -25,10 +26,10 @@ struct NoteDetailView: View {
                     Text("Only you can see this. Select part of the text to make something from that part alone.")
                 }
             }
+        } links: {
             if !isBankOnly || note.isUsed { NoteUsesSection(note: note, campaign: campaign) }
             PictureSection(item: note, name: note.displayName)
         }
-        .formStyle(.grouped)
         .navigationTitle(note.displayName)
         .toolbar {
             if !isBankOnly {
@@ -101,7 +102,7 @@ struct MakeMenu: View {
     private var excerpt: Excerpt { Excerpt(of: note, selection: selectedText) }
 
     var body: some View {
-        Menu(selectedText == nil ? "Make" : "Make from Selection") {
+        Menu(selectedText == nil ? "Make" : "Make from Selection", systemImage: "hammer") {
             Button("Event", systemImage: Destination.calendar.systemImage) { make(.event) }
             Button("Thread", systemImage: Destination.threads.systemImage) { make(.thread) }
             Button("Track…", systemImage: "circle.dotted.circle") { newTrack = excerpt }
@@ -168,15 +169,7 @@ struct ShareFromBankSheet: View {
                         onShare($0)
                     }
                 } label: {
-                    HStack(spacing: 12) {
-                        if note.hasImage { Thumbnail(data: note.imageData) }
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(note.displayName).lineLimit(2)
-                            if !note.body.isEmpty {
-                                Text(note.body).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
-                            }
-                        }
-                    }
+                    NoteLabel(note: note)
                 }
             }
             .overlay {
@@ -208,12 +201,13 @@ private struct ShareNoteForm: View {
     @State private var audience = Audience.gmOnly
 
     var body: some View {
-        Form {
+        PageForm {
             Section {
                 TextField("Name", text: $excerpt.name, prompt: Text("Required"))
-                    .font(.title3.weight(.semibold))
+                    .font(.story(.title3, weight: .semibold))
                     .fieldLabel("Name")
                 TextEditor(text: $excerpt.text)
+                    .font(.story(.body))
                     .growsWithText(from: 120)
                     .accessibilityLabel("Text")
             } header: {
@@ -236,7 +230,6 @@ private struct ShareNoteForm: View {
                 PlayerToggles(audience: $audience, campaign: campaign)
             }
         }
-        .formStyle(.grouped)
         .navigationTitle("Share Note")
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)

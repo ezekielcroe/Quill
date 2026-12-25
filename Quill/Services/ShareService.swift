@@ -21,6 +21,14 @@ enum ShareService {
         }
     }
 
+    /// Brings back something that was archived. Anything players could see
+    /// comes back as GM only, so that the GM chooses when they see it again.
+    static func restore(_ item: any Archivable, context: ModelContext) {
+        item.isArchived = false
+        guard let item = item as? any Shareable, item.audience != .gmOnly, let campaign = item.campaign else { return }
+        setAudience(.gmOnly, for: item, in: campaign, context: context)
+    }
+
     private static func add(_ record: ShareRecord, to campaign: Campaign, context: ModelContext) {
         context.insert(record)
         record.campaign = campaign

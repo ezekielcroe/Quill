@@ -15,7 +15,7 @@ struct NewEventSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            PageForm {
                 NewNameField(name: $name)
                 if let day, let calendar = campaign.calendarSystem {
                     Toggle(isOn: $isDated) {
@@ -24,7 +24,6 @@ struct NewEventSheet: View {
                     }
                 }
             }
-            .formStyle(.grouped)
             .navigationTitle("New Event")
             .sheetButtons("Add", isDisabled: name.trimmed.isEmpty, action: create)
         }
@@ -53,16 +52,30 @@ struct EventRow: View {
 
     var body: some View {
         NavigationLink(value: Destination.event(event.id)) {
-            HStack {
+            NameAndAudience(audience: event.audience, campaign: campaign) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(event.name)
-                    if event.tags?.isEmpty == false { TagNames(tags: event.tags ?? []) }
+                    Text(event.name).font(.story(.body))
+                    TagNames(tags: event.tags)
                 }
-                Spacer()
-                AudienceLabel(audience: event.audience, campaign: campaign)
             }
         }
         .recordMenu(for: event)
+    }
+}
+
+// MARK: - In a line of text
+
+extension CalendarEvent {
+    /// Its name after a few words from Quill, such as "Tomorrow: The Fair".
+    func name(after words: String) -> Text { Text("\(words): ") + Text(name).font(.story(.subheadline)) }
+}
+
+/// "Today", "Tomorrow" or "In 5 days".
+func daysAway(_ days: Int) -> String {
+    switch days {
+    case 0: "Today"
+    case 1: "Tomorrow"
+    default: "In \(days) days"
     }
 }
 
@@ -75,10 +88,11 @@ struct EventDetailView: View {
     @Environment(\.modelContext) private var modelContext
 
     var body: some View {
-        Form {
+        RecordPage {
             Section { RecordHeader(record: event, campaign: campaign) }
-            EventDatesSection(event: event, calendar: campaign.calendarSystem)
+            EventDatesSection(event: event, calendar: campaign.usableCalendar)
             RecordTextSection(record: event)
+        } links: {
             LinkedRecordsSection(linked: (event.threads ?? []).inOrder,
                                  candidates: campaign.allThreads.inOrder,
                                  campaign: campaign) { thread in
@@ -87,20 +101,20 @@ struct EventDetailView: View {
             HandoutsSection(handouts: event.handouts, owner: .event(event), campaign: campaign)
             NotesSection(item: event, campaign: campaign)
         }
-        .formStyle(.grouped)
         .navigationTitle(event.name)
     }
 }
 
 private struct EventDatesSection: View {
     let event: CalendarEvent
+    /// Nil until it has months.
     let calendar: CalendarSystem?
 
     @Environment(\.modelContext) private var modelContext
 
     var body: some View {
         Section("Date") {
-            if let calendar, calendar.math.isValid {
+            if let calendar {
                 EpochDayPicker(label: "Starts", epochDay: start, calendar: calendar)
                 if event.startEpochDay != nil {
                     EpochDayPicker(label: "Ends", epochDay: end, calendar: calendar)

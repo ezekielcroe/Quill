@@ -16,22 +16,25 @@ extension Tag.Color {
     }
 }
 
-/// Tag names in a row, each with a dot of its colour.
+/// Tag names in a row, each with a dot of its colour. Without any tags it
+/// takes up no room.
 struct TagNames: View {
-    let tags: [Tag]
+    let tags: [Tag]?
 
     var body: some View {
-        HStack(spacing: 8) {
-            ForEach(tags.sorted { $0.name < $1.name }) { tag in
-                HStack(spacing: 4) {
-                    Circle().fill(tag.color.color).frame(width: 8, height: 8)
-                    Text(tag.name).lineLimit(1)
+        if let tags, !tags.isEmpty {
+            HStack(spacing: 8) {
+                ForEach(tags.sorted { $0.name < $1.name }) { tag in
+                    HStack(spacing: 4) {
+                        Circle().fill(tag.color.color).frame(width: 8, height: 8)
+                        Text(tag.name).lineLimit(1)
+                    }
                 }
             }
+            .font(.subheadline)
+            .foregroundStyle(Color.secondary)
+            .accessibilityElement(children: .combine)
         }
-        .font(.subheadline)
-        .foregroundStyle(Color.secondary)
-        .accessibilityElement(children: .combine)
     }
 }
 

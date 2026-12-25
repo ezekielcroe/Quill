@@ -9,9 +9,9 @@ struct StatTable: View {
     let player: Player?
 
     #if os(iOS)
-    private static let (shortestRow, stepsWidth): (CGFloat, CGFloat) = (52, 96)
+    private static let shortestRow: CGFloat = 52
     #else
-    private static let (shortestRow, stepsWidth): (CGFloat, CGFloat) = (32, 64)
+    private static let shortestRow: CGFloat = 32
     #endif
     @ScaledMetric private var textHeight: CGFloat = 32
     @ScaledMetric private var valueTextWidth: CGFloat = 52
@@ -20,7 +20,7 @@ struct StatTable: View {
 
     private var rowHeight: CGFloat { max(Self.shortestRow, textHeight) }
     /// The step buttons keep their size when the text grows.
-    private var valueWidth: CGFloat { Self.stepsWidth + valueTextWidth }
+    private var valueWidth: CGFloat { 2 * StepButton.width + 8 + valueTextWidth }
 
     var body: some View {
         let stats = campaign.orderedStats
@@ -31,6 +31,7 @@ struct StatTable: View {
                 ViewThatFits(in: .horizontal) {
                     table(of: stats, columns: campaign.statColumns)
                     if hasNotes { table(of: stats, columns: campaign.statColumns.subtracting(.note), hasNotesBelow: true) }
+                    table(of: stats, columns: campaign.statColumns.subtracting(.note), hasNotesBelow: hasNotes, isTight: true)
                     ScrollView(.horizontal) { table(of: stats, columns: campaign.statColumns) }
                 }
                 Divider()
@@ -39,8 +40,11 @@ struct StatTable: View {
         }
     }
 
-    private func table(of stats: [Stat], columns: StatColumns, hasNotesBelow: Bool = false) -> some View {
-        Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 0) {
+    private func table(of stats: [Stat], columns: StatColumns, hasNotesBelow: Bool = false, isTight: Bool = false) -> some View {
+        let nameWidth = isTight ? self.nameWidth * 0.84 : self.nameWidth
+        let valueWidth = isTight ? self.valueWidth * 0.87 : self.valueWidth
+        let limitWidth = isTight ? self.limitWidth * 0.7 : self.limitWidth
+        return Grid(alignment: .leading, horizontalSpacing: isTight ? 4 : 8, verticalSpacing: 0) {
             if player != nil {
                 GridRow {
                     Text("Stat")
@@ -93,7 +97,7 @@ struct StatColumnsMenu: View {
     @Environment(\.modelContext) private var modelContext
 
     var body: some View {
-        Menu("Columns") {
+        Menu("Columns", systemImage: "tablecells") {
             ForEach(StatColumns.choices, id: \.name) { column, name in
                 Toggle(name, isOn: Binding(get: { campaign.statColumns.contains(column) }, set: { isOn in
                     modelContext.performUndoable(isOn ? "Show \(name) Column" : "Hide \(name) Column") {

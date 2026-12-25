@@ -176,7 +176,11 @@ struct CalendarMath: Sendable {
     func displayString(forEpochDay epochDay: Int, epochName: String) -> String {
         let c = components(forEpochDay: epochDay)
         let monthName = months.indices.contains(c.monthIndex) ? months[c.monthIndex].name : "Month \(c.monthIndex + 1)"
-        let suffix = epochName.isEmpty ? "" : " \(epochName)"
-        return "Day \(c.day) of \(monthName), Year \(c.year)\(suffix)"
+        return "Day \(c.day) of \(monthName), \(displayString(forYear: c.year, epochName: epochName))"
+    }
+
+    /// "Year 412 AR".
+    func displayString(forYear year: Int, epochName: String) -> String {
+        epochName.isEmpty ? "Year \(year)" : "Year \(year) \(epochName)"
     }
 }

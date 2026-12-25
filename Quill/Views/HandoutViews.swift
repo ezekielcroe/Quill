@@ -12,17 +12,15 @@ struct HandoutListView: View {
         let handouts = campaign.allHandouts
             .filter { isShowingArchived || !$0.isArchived }
             .sorted { $0.modifiedAt > $1.modifiedAt }
-        Form {
-            HandoutListSection(title: "Not shared yet", handouts: handouts.filter { $0.audience.kind == .gmOnly }, campaign: campaign)
-            HandoutListSection(title: "Shared", handouts: handouts.filter { $0.audience.kind != .gmOnly }, campaign: campaign)
+        let roster = campaign.roster
+        CardPage { fold in
+            HandoutGroup(title: "Not shared yet", handouts: handouts.filter { $0.audience.reachesNobody(in: roster) }, campaign: campaign, fold: fold)
+            HandoutGroup(title: "Shared", handouts: handouts.filter { !$0.audience.reachesNobody(in: roster) }, campaign: campaign, fold: fold)
         }
-        .formStyle(.grouped)
         .navigationTitle("Handouts")
         .toolbar {
             ToolbarItem(placement: .primaryAction) { NewHandoutButton(owner: nil, campaign: campaign) }
-            ToolbarItem(placement: .secondaryAction) {
-                Toggle("Show Archived", systemImage: "archivebox", isOn: $isShowingArchived)
-            }
+            ShowArchivedItem(isOn: $isShowingArchived)
         }
         .overlay {
             if handouts.isEmpty, !campaign.allHandouts.isEmpty {
@@ -30,23 +28,79 @@ struct HandoutListView: View {
             } else if handouts.isEmpty {
                 EmptyHint(icon: "doc.text.image", title: "No handouts yet",
                           message: "Make letters, clues and maps ahead of time, then share them when the moment comes.") {
-                    NewHandoutButton(owner: nil, campaign: campaign)
+                    NewHandoutButton(owner: nil, campaign: campaign, title: "Add Handout").labelStyle(.titleOnly).filledButton()
                 }
             }
         }
     }
 }
 
-private struct HandoutListSection: View {
+private struct HandoutGroup: View {
     let title: String
     let handouts: [Handout]
     let campaign: Campaign
+    let fold: Fold?
+
+    @ScaledMetric private var narrowestCard: CGFloat = 164
 
     var body: some View {
         if !handouts.isEmpty {
-            Section(title) {
-                ForEach(handouts) { HandoutRow(handout: $0, campaign: campaign, showsOwner: true) }
+            CardGroup(title: title, narrowest: narrowestCard, fold: fold) {
+                ForEach(handouts) { HandoutCard(handout: $0, campaign: campaign) }
             }
+        }
+    }
+}
+
+/// A handout as the piece of paper it is, with the start of what it says.
+private struct HandoutCard: View {
+    let handout: Handout
+    let campaign: Campaign
+
+    @Environment(Router.self) private var router
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button { router.open(.handout(handout.id)) } label: {
+                VStack(alignment: .leading, spacing: 0) {
+                    if handout.hasImage { Thumbnail(data: handout.imageData, size: CGSize(width: 320, height: 128), isBanner: true) }
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(handout.name)
+                            .font(.story(.title3, weight: .semibold))
+                            // Clear of the turned corner.
+                            .padding(.trailing, handout.hasImage ? 0 : 16)
+                        if !handout.text.isEmpty {
+                            Text(handout.text)
+                                .font(.story(.subheadline))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(handout.hasImage ? 2 : 5)
+                        }
+                        if let owner = handout.owner {
+                            Label(owner.name, systemImage: owner.systemImage).font(.subheadline).foregroundStyle(.secondary)
+                        }
+                        TagNames(tags: handout.tags)
+                        if handout.isArchived { ArchivedLabel() }
+                    }
+                    .multilineTextAlignment(.leading)
+                    .padding([.horizontal, .top], 16)
+                }
+            }
+            .buttonStyle(.row)
+            ShareMenu(item: handout, campaign: campaign)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 4)
+        }
+        .modifier(Paper(tint: handout.tint(in: campaign)))
+        .recordMenu(for: handout)
+    }
+}
+
+private extension Handout.Owner {
+    var systemImage: String {
+        switch self {
+        case .thread: Destination.threads.systemImage
+        case .event: Destination.calendar.systemImage
         }
     }
 }
@@ -54,21 +108,12 @@ private struct HandoutListSection: View {
 struct HandoutRow: View {
     let handout: Handout
     let campaign: Campaign
-    var showsOwner = false
-
-    @Environment(Router.self) private var router
 
     var body: some View {
         HStack {
-            Button {
-                router.open(.handout(handout.id))
-            } label: {
-                HStack(spacing: 12) {
-                    HandoutLabel(handout: handout, showsOwner: showsOwner)
-                    RowChevron()
-                }
+            RowLink(to: .handout(handout.id)) {
+                HandoutLabel(handout: handout, campaign: campaign, showsOwner: false)
             }
-            .buttonStyle(.row)
             ShareMenu(item: handout, campaign: campaign)
         }
         .recordMenu(for: handout)
@@ -77,20 +122,22 @@ struct HandoutRow: View {
 
 struct HandoutLabel: View {
     let handout: Handout
+    let campaign: Campaign
     let showsOwner: Bool
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: handout.hasImage ? "photo" : "doc.text")
-                .foregroundStyle(.secondary)
-                .frame(width: 24)
-                .accessibilityHidden(true)
+            if handout.hasImage {
+                Thumbnail(data: handout.imageData, size: CGSize(width: 28, height: 36))
+            } else {
+                PaperIcon(tint: handout.tint(in: campaign))
+            }
             VStack(alignment: .leading, spacing: 2) {
-                Text(handout.name)
+                Text(handout.name).font(.story(.body))
                 if showsOwner, let owner = handout.owner {
-                    Text(owner.name).font(.subheadline).foregroundStyle(.secondary)
+                    Text(owner.name).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                 }
-                if handout.tags?.isEmpty == false { TagNames(tags: handout.tags ?? []) }
+                TagNames(tags: handout.tags)
             }
             if handout.isArchived { ArchivedLabel() }
         }
@@ -115,13 +162,14 @@ struct HandoutsSection: View {
 struct NewHandoutButton: View {
     let owner: Handout.Owner?
     let campaign: Campaign
+    var title = "New Handout"
 
     @Environment(Router.self) private var router
     @Environment(\.modelContext) private var modelContext
     @State private var isNaming = false
 
     var body: some View {
-        Button("New Handout", systemImage: "plus") { isNaming = true }
+        Button(title, systemImage: "plus") { isNaming = true }
             .sheet(isPresented: $isNaming) {
                 NameSheet(title: "New Handout") { name in
                     let handout = Handout(name: name)
@@ -145,7 +193,7 @@ struct HandoutDetailView: View {
     @State private var isAttaching = false
 
     var body: some View {
-        Form {
+        RecordPage {
             Section {
                 RecordHeader(record: handout, campaign: campaign)
                 LabeledContent("Belongs to") {
@@ -153,10 +201,10 @@ struct HandoutDetailView: View {
                 }
             }
             RecordTextSection(record: handout)
+        } links: {
             PictureSection(item: handout, name: handout.name)
             NotesSection(item: handout, campaign: campaign)
         }
-        .formStyle(.grouped)
         .navigationTitle(handout.name)
         .sheet(isPresented: $isAttaching) {
             AttachHandoutSheet(handout: handout, campaign: campaign)

@@ -75,6 +75,43 @@ struct CalendarOptionsTests {
         #expect(calendar.leapYears == nil)
     }
 
+    @Test func movingAMonthTakesItsLeapDayAndKeepsTheYearsInPlace() throws {
+        let calendar = CalendarPlan.earth(2028)
+        calendar.leapYears = calendar.usualLeapYears
+        let february = calendar.months[1], newYear = day(2029, 1, 1, in: calendar)
+        calendar.moveMonth(february, to: 11)
+        #expect(calendar.months.map(\.name).suffix(2) == ["December", "February"])
+        #expect(calendar.math.months.map(\.id) == calendar.months.map(\.id))
+        #expect(calendar.math.dayCount(ofMonth: 11, year: 2028) == 29)
+        #expect(calendar.displayString(forEpochDay: 31) == "Day 1 of March, Year 2028 AD")
+        #expect(day(2029, 1, 1, in: calendar) == newYear)
+
+        calendar.moveMonth(february, to: 1)
+        #expect(calendar.months == CalendarPlan.earth(2028).months.enumerated().map { index, month in
+            CalendarMonth(id: calendar.months[index].id, name: month.name, dayCount: month.dayCount, sortOrder: index)
+        })
+        calendar.moveMonth(february, to: 12)
+        #expect(calendar.months[1] == february)
+    }
+
+    /// Rows are 50 points apart, and the last has not been on screen.
+    @Test func aDraggedMonthGoesBetweenTheRowsAroundIt() {
+        let rows = (0..<5).map { _ in UUID() }
+        let middles = Dictionary(uniqueKeysWithValues: rows.dropLast().enumerated().map { ($1, CGFloat($0) * 50 + 25) })
+        func place(of row: Int, at height: CGFloat) -> Int? {
+            MonthRows.drop(of: rows[row], at: height, in: rows, middles: middles)?.place
+        }
+        #expect(place(of: 1, at: -80) == 0)
+        #expect(place(of: 1, at: 30) == nil)
+        #expect(place(of: 1, at: 120) == nil)
+        #expect(place(of: 1, at: 130) == 2)
+        #expect(place(of: 1, at: 900) == 3)
+        #expect(place(of: 4, at: 60) == 1)
+        #expect(MonthRows.drop(of: rows[1], at: 130, in: rows, middles: middles)?.lineOffset == 25)
+        #expect(MonthRows.drop(of: rows[2], at: 60, in: rows, middles: middles)?.lineOffset == -25)
+        #expect(MonthRows.drop(of: UUID(), at: 60, in: rows, middles: middles) == nil)
+    }
+
     @Test func changingTheFirstYearKeepsWeekdaysAndTheMoonOnTheirDates() {
         let calendar = CalendarPlan.earth(2026, hasMoon: true)
         calendar.setStartingYear(1929)

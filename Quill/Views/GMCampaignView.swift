@@ -4,9 +4,8 @@ import SwiftUI
 /// A campaign: the sidebar, and whichever screen is open beside it.
 struct GMCampaignView: View {
     let campaign: Campaign
+    @Bindable var router: Router
     let onClose: () -> Void
-
-    @State private var router = Router()
 
     var body: some View {
         NavigationSplitView(columnVisibility: $router.columns) {
@@ -16,6 +15,10 @@ struct GMCampaignView: View {
             }
             // Fills the selected row, which has white text.
             .tint(Color.accentFill)
+            #if os(iOS)
+            .scrollContentBackground(.hidden)
+            .background(.page)
+            #endif
             .navigationTitle(campaign.name)
             #if os(macOS)
             // Any narrower and the Mac moves these buttons into a menu.
@@ -56,7 +59,6 @@ struct GMCampaignView: View {
             FindView(campaign: campaign) { router.jump(to: $0) }
         }
         .sheet(isPresented: $router.isWritingNote) { NewNoteSheet(campaign: campaign) }
-        .environment(router)
         .focusedSceneValue(router)
     }
 }

@@ -124,27 +124,29 @@ struct PictureSection<Item: Pictured & PersistentModel>: View {
     }
 }
 
-/// A small square of a picture. Shrinking happens in the background, so long
-/// lists stay smooth.
+/// A small version of a picture, cut to its frame. Shrinking happens in the
+/// background, so long lists stay smooth.
 struct Thumbnail: View {
     let data: Data?
-    var size: CGFloat = 44
+    var size = CGSize(width: 44, height: 44)
+    /// Across the top of a card, which has its own corners.
+    var isBanner = false
 
     @State private var image: Image?
 
     var body: some View {
-        ZStack {
-            Rectangle().fill(.quaternary)
-            image?.resizable().scaledToFill()
-        }
-        .frame(width: size, height: size)
-        .clipShape(.rect(cornerRadius: 6))
-        .accessibilityHidden(true)
-        .task(id: data) {
-            guard let data else { return image = nil }
-            let pixels = Int(size * 3)
-            let small = await Task.detached { ImageImport.jpeg(from: data, maxPixels: pixels) }.value
-            image = small.flatMap { Image(imageData: $0, label: "") }
-        }
+        Rectangle()
+            .fill(.quaternary)
+            .overlay { image?.resizable().scaledToFill() }
+            .frame(maxWidth: isBanner ? .infinity : size.width)
+            .frame(height: size.height)
+            .clipShape(.rect(cornerRadius: isBanner ? 0 : 6))
+            .accessibilityHidden(true)
+            .task(id: data) {
+                guard let data else { return image = nil }
+                let pixels = Int(max(size.width, size.height) * 3)
+                let small = await Task.detached { ImageImport.jpeg(from: data, maxPixels: pixels) }.value
+                image = small.flatMap { Image(imageData: $0, label: "") }
+            }
     }
 }

@@ -49,9 +49,13 @@ struct RecordHeader<Record: LibraryRecord>: View {
     let campaign: Campaign
 
     var body: some View {
-        NameField(for: record, \.name, kind: Record.kind)
-            .font(.title3.weight(.semibold))
-            .fieldLabel("Name")
+        VStack(alignment: .leading, spacing: 2) {
+            Text("Name").font(.subheadline).foregroundStyle(.secondary).accessibilityHidden(true)
+            NameField(for: record, \.name, kind: Record.kind)
+                .labelsHidden()
+                .font(.story(.title2, weight: .semibold))
+        }
+        .padding(.vertical, 4)
         if let taggable = record as? any Taggable {
             TagField(item: taggable, campaign: campaign)
         }
@@ -73,6 +77,7 @@ struct RecordTextSection<Record: LibraryRecord>: View {
             let isShared = record.audience.kind != .gmOnly
             HeldField(text: record.text, action: "Change Text", isHeld: isShared, offersUpdate: isShared) { record.set(\.text, to: $0) } field: {
                 TextEditor(text: $0)
+                    .font(.story(.body))
                     .growsWithText(from: 120)
                     .accessibilityLabel("Text")
             }
@@ -116,7 +121,6 @@ struct NotesSection: View {
     let campaign: Campaign
 
     @Environment(\.modelContext) private var modelContext
-    @Environment(Router.self) private var router
     @State private var isChoosing = false
 
     var body: some View {
@@ -124,16 +128,12 @@ struct NotesSection: View {
         let candidates = (campaign.notes ?? []).newestFirst
         Section {
             ForEach(linked.filter { !$0.isArchived }.newestFirst) { note in
-                Button {
-                    router.open(.note(note.id))
-                } label: {
-                    HStack {
-                        Text(note.displayName).lineLimit(1)
-                        Spacer()
-                        RowChevron()
-                    }
+                RowLink(to: .note(note.id)) {
+                    Text(note.displayName)
+                        .font(.story(.body))
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .buttonStyle(.row)
             }
             Button("Choose Notes", systemImage: "link") { isChoosing = true }
                 .sheet(isPresented: $isChoosing) {
@@ -159,45 +159,46 @@ extension Shareable {
     }
 }
 
-/// A button, because a NavigationLink to a screen that is already open stays
-/// highlighted.
 struct LinkedRecordRow: View {
     let item: any Shareable
     let campaign: Campaign
     var showsIcon = false
 
-    @Environment(Router.self) private var router
-
     var body: some View {
         let destination = Destination.record(item)
-        Button {
-            router.open(destination)
-        } label: {
-            HStack {
-                if showsIcon {
-                    Image(systemName: destination.systemImage)
-                        .foregroundStyle(.secondary)
-                        .frame(width: 24)
-                        .accessibilityLabel(destination.label)
-                }
-                Text(item.name)
-                Spacer()
-                AudienceLabel(audience: item.audience, campaign: campaign)
-                RowChevron()
+        RowLink(to: destination) {
+            if showsIcon {
+                Image(systemName: destination.systemImage)
+                    .foregroundStyle(.secondary)
+                    .frame(width: 24)
+                    .accessibilityLabel(destination.label)
+            }
+            NameAndAudience(audience: item.audience, campaign: campaign, isArchived: item.isArchived) {
+                Text(item.name).font(.story(.body))
             }
         }
-        .buttonStyle(.row)
     }
 }
 
-/// Shows that a row opens something. It goes at the end of what can be
-/// tapped, so before any controls the row has.
-struct RowChevron: View {
+/// What a row is about, with who can see it at the far end. Very large text
+/// puts that on a line of its own.
+struct NameAndAudience<Name: View>: View {
+    let audience: Audience
+    let campaign: Campaign
+    var isArchived = false
+    @ViewBuilder let name: Name
+
+    @Environment(\.dynamicTypeSize) private var textSize
+
     var body: some View {
-        Image(systemName: "chevron.forward")
-            .font(.footnote.weight(.semibold))
-            .foregroundStyle(.tertiary)
-            .accessibilityHidden(true)
+        let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout())
+        layout {
+            name.frame(maxWidth: .infinity, alignment: .leading)
+            HStack {
+                if isArchived { ArchivedLabel() }
+                AudienceLabel(audience: audience, campaign: campaign)
+            }
+        }
     }
 }
 
@@ -248,7 +249,7 @@ struct LinkChecklist: View {
                     Section {
                         ForEach(group.choices) { choice in
                             Toggle(isOn: Binding(get: { linkedIDs.contains(choice.id) }, set: { _ in toggle(choice.id) })) {
-                                Text(choice.name).lineLimit(2)
+                                Text(choice.name).font(.story(.body)).lineLimit(2)
                             }
                         }
                     } header: {
@@ -319,7 +320,7 @@ private struct RecordScreenMenu<Record: KeptRecord>: ViewModifier {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("This \(Record.kind.lowercased()) is archived")
                             if isShared {
-                                Text("Players can't see it until you restore it.").font(.subheadline).foregroundStyle(.secondary)
+                                Text("Players can't see it. If you restore it, it comes back as GM Only.").font(.subheadline).foregroundStyle(.secondary)
                             }
                         }
                         Spacer()
@@ -356,7 +357,9 @@ private struct ArchiveButton<Record: KeptRecord>: View {
     var body: some View {
         let action = record.isArchived ? "Restore" : "Archive"
         Button(action, systemImage: "archivebox") {
-            modelContext.performUndoable("\(action) \(Record.kind)") { record.isArchived.toggle() }
+            modelContext.performUndoable("\(action) \(Record.kind)") {
+                if record.isArchived { ShareService.restore(record, context: modelContext) } else { record.isArchived = true }
+            }
         }
     }
 }

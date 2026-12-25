@@ -30,6 +30,36 @@ extension ButtonStyle where Self == RowButtonStyle {
     static var row: RowButtonStyle { RowButtonStyle() }
 }
 
+/// What a row says about something, which opens it when tapped. The arrow goes
+/// at the end of what can be tapped, so before any controls the row has.
+///
+/// A button, because a NavigationLink to a screen that is already open stays
+/// highlighted.
+struct RowLink<Label: View>: View {
+    let destination: Destination
+    @ViewBuilder let label: Label
+
+    @Environment(Router.self) private var router
+
+    init(to destination: Destination, @ViewBuilder label: () -> Label) {
+        self.destination = destination
+        self.label = label()
+    }
+
+    var body: some View {
+        Button { router.open(destination) } label: {
+            HStack(spacing: 12) {
+                label
+                Image(systemName: "chevron.forward")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
+            }
+        }
+        .buttonStyle(.row)
+    }
+}
+
 extension View {
     /// The main button on a card. White text needs a deeper purple behind it
     /// than the accent has in Dark Mode.
@@ -38,9 +68,16 @@ extension View {
     }
 }
 
-/// A square that moves something up or down, such as a track or a stat.
-/// Holding it down keeps going.
+/// Moves something up or down, such as a track or a stat. Holding it down
+/// keeps going. It has no box, because a screen can hold dozens of them.
 struct StepButton: View {
+    /// How wide it is, for what has to line up with it.
+    #if os(iOS)
+    static let width: CGFloat = 44
+    #else
+    static let width: CGFloat = 28
+    #endif
+
     let title: String
     let systemImage: String
     let isEnabled: Bool
@@ -62,9 +99,9 @@ struct StepButtonStyle: ButtonStyle {
         configuration.label
             .font(.body.weight(.medium))
             .frame(minWidth: 28, minHeight: 28)
+            .background(.quaternary.opacity(configuration.isPressed ? 1 : 0), in: .circle)
             .tapTarget()
-            .background(.quaternary.opacity(configuration.isPressed ? 1 : 0.6), in: .rect(cornerRadius: 8))
-            .foregroundStyle(isEnabled ? AnyShapeStyle(.primary) : AnyShapeStyle(.tertiary))
+            .foregroundStyle(isEnabled ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
     }
 }
 
@@ -121,7 +158,7 @@ extension View {
             .padding(.trailing, 8)
             .padding(.vertical, 4)
             .frame(minHeight: 52)
-            .background(.background, in: .rect(cornerRadius: 12))
+            .background(.panel, in: .rect(cornerRadius: 12))
             .overlay { RoundedRectangle(cornerRadius: 12).stroke(.separator) }
             .padding(.horizontal, 16)
     }
@@ -178,7 +215,10 @@ struct EmptyHint<Actions: View>: View {
 
     var body: some View {
         ContentUnavailableView {
-            Label(title, systemImage: icon)
+            VStack(spacing: 16) {
+                DieMark(systemImage: icon)
+                Text(title).font(.title3.weight(.semibold))
+            }
         } description: {
             Text(message)
         } actions: {
@@ -189,9 +229,36 @@ struct EmptyHint<Actions: View>: View {
     }
 }
 
+/// The die on the app's icon, holding a picture of what is missing.
+private struct DieMark: View {
+    let systemImage: String
+
+    var body: some View {
+        ZStack {
+            Polygon(sides: 6).stroke(style: .rounded(1.5))
+            Polygon(sides: 3).inset(by: 17).stroke(style: .rounded(1.5)).opacity(0.35)
+            Image(systemName: systemImage).font(.title2).padding(8).background(.page, in: .circle)
+        }
+        .foregroundStyle(Color.accent)
+        .frame(width: 88, height: 88)
+        .accessibilityHidden(true)
+    }
+}
+
 extension EmptyHint where Actions == EmptyView {
     init(icon: String, title: String, message: String) {
         self.init(icon: icon, title: title, message: message) {}
+    }
+}
+
+/// Lists what is archived too, from the toolbar of a list.
+struct ShowArchivedItem: ToolbarContent {
+    @Binding var isOn: Bool
+
+    var body: some ToolbarContent {
+        ToolbarItem(placement: .secondaryAction) {
+            Toggle("Show Archived", systemImage: "archivebox", isOn: $isOn)
+        }
     }
 }
 

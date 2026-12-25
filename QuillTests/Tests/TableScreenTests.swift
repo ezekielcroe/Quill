@@ -149,6 +149,16 @@ struct TableScreenTests {
 
     // MARK: Layout
 
+    /// Otherwise the columns would leave room for stats that aren't there.
+    @Test func statsNeedPlayersToBeShown() throws {
+        #expect(!campaign.hasStatsToShow)
+        _ = campaign.addStat(named: "HP")
+        #expect(campaign.hasStatsToShow)
+        for player in [ana, ben] { context.delete(player) }
+        try context.save()
+        #expect(!campaign.hasStatsToShow)
+    }
+
     @Test(arguments: [1, 2, 3, 5], [true, false])
     func everyPanelHasOnePlace(columns: Int, hasStats: Bool) {
         let placed = TablePanel.columns(columns, hasStats: hasStats).joined()

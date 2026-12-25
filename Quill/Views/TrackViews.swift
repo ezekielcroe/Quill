@@ -1,153 +1,6 @@
 import SwiftData
 import SwiftUI
 
-// MARK: - Row
-
-/// A track with the controls to move it, wherever it is listed.
-struct TrackRow: View {
-    let track: Track
-    let campaign: Campaign
-    var showsThread = false
-    var namesAudience = true
-
-    @Environment(Router.self) private var router
-
-    var body: some View {
-        TrackLine(track: track) {
-            Button {
-                router.open(.track(track.id))
-            } label: {
-                HStack(spacing: 12) {
-                    TrackGauge(track: track)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(track.name)
-                        HStack(spacing: 8) {
-                            Text(track.isComplete ? "Complete" : track.summary).monospacedDigit()
-                            if showsThread, let thread = track.thread { Text(thread.name) }
-                        }
-                        .lineLimit(1)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                    }
-                    RowChevron()
-                }
-            }
-            .buttonStyle(.row)
-            ShareMenu(item: track, campaign: campaign, namesAudience: namesAudience)
-        }
-        .recordMenu(for: track)
-    }
-}
-
-/// A track with its controls: beside it, or below for dice, which need room.
-private struct TrackLine<Content: View>: View {
-    let track: Track
-    @ViewBuilder let content: Content
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 12) {
-                content
-                if track.shape != .dice { TrackControls(track: track) }
-            }
-            if track.shape == .dice { TrackControls(track: track) }
-        }
-    }
-}
-
-/// How far along a track is. Numbers and dice say so themselves.
-struct TrackGauge: View {
-    let track: Track
-    var size: CGFloat = 32
-
-    var body: some View {
-        ZStack {
-            if track.shape == .dice {
-                Image(systemName: "dice").font(.title2)
-            } else if let limit = track.limit {
-                ZStack {
-                    Circle().stroke(.quaternary, lineWidth: 5)
-                    Circle()
-                        .trim(from: 0, to: Double(track.amount) / Double(max(limit, 1)))
-                        .stroke(.tint, style: StrokeStyle(lineWidth: 5, lineCap: .butt))
-                        .rotationEffect(.degrees(-90))
-                }
-                .padding(2.5)
-            } else {
-                Image(systemName: "number").font(.title2)
-            }
-        }
-        .foregroundStyle(.secondary)
-        .frame(width: size, height: size)
-        .accessibilityHidden(true)
-    }
-}
-
-// MARK: - Moving
-
-struct TrackControls: View {
-    let track: Track
-
-    @Environment(\.modelContext) private var modelContext
-
-    var body: some View {
-        Group {
-            if track.shape == .dice {
-                DicePool(dice: track.dice) { dice in
-                    modelContext.performUndoable("Change Dice") { _ = track.setDice(dice) }
-                }
-            } else {
-                HStack(spacing: 8) {
-                    StepButton(title: "Move \(track.name) back", systemImage: "minus", isEnabled: track.amount > 0) { move(by: -1) }
-                    StepButton(title: "Move \(track.name) forward", systemImage: "plus", isEnabled: !track.isComplete) { move(by: 1) }
-                }
-            }
-        }
-    }
-
-    private func move(by change: Int) {
-        modelContext.performUndoable("Move Track") { _ = track.move(by: change) }
-    }
-}
-
-/// A pool of dice. Tapping one steps it up or down, or takes it out.
-private struct DicePool: View {
-    let dice: [Die]
-    let onChange: ([Die]) -> Void
-
-    var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 48, maximum: 56), spacing: 8)], alignment: .leading, spacing: 8) {
-            // Dice of one size are alike, so their place is the only identity.
-            ForEach(Array(dice.enumerated()), id: \.offset) { index, die in
-                Menu {
-                    if let larger = die.larger { Button("Step Up to \(larger.name)") { replace(index, with: larger) } }
-                    if let smaller = die.smaller { Button("Step Down to \(smaller.name)") { replace(index, with: smaller) } }
-                    Button("Remove \(die.name)", role: .destructive) { replace(index, with: nil) }
-                } label: {
-                    Text(die.name).monospacedDigit().frame(maxWidth: .infinity)
-                }
-            }
-            Menu {
-                ForEach(Die.allCases) { die in
-                    Button(die.name) { onChange(dice + [die]) }
-                }
-            } label: {
-                Label("Add Die", systemImage: "plus").frame(maxWidth: .infinity)
-            }
-        }
-        .labelStyle(.iconOnly)
-        .menuStyle(.button)
-        .buttonStyle(.step)
-        .menuIndicator(.hidden)
-    }
-
-    private func replace(_ index: Int, with die: Die?) {
-        var changed = dice
-        changed.remove(at: index)
-        onChange(changed + [die].compactMap { $0 })
-    }
-}
-
 // MARK: - New
 
 struct NewTrackButton: View {
@@ -188,7 +41,7 @@ struct NewTrackSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            PageForm {
                 NewNameField(name: $name)
                 Section {
                     Picker("Shape", selection: $shape) {
@@ -208,7 +61,6 @@ struct NewTrackSheet: View {
                     Text(shape.explanation)
                 }
             }
-            .formStyle(.grouped)
             .navigationTitle("New Track")
             .sheetButtons("Add", isDisabled: name.trimmed.isEmpty, action: create)
         }
@@ -252,14 +104,14 @@ struct TrackDetailView: View {
     let campaign: Campaign
 
     var body: some View {
-        Form {
+        RecordPage {
             Section { RecordHeader(record: track, campaign: campaign) }
             TrackProgressSection(track: track, campaign: campaign)
+        } links: {
             RecordTextSection(record: track)
             TrackHistorySection(track: track)
             NotesSection(item: track, campaign: campaign)
         }
-        .formStyle(.grouped)
         .navigationTitle(track.name)
     }
 }
@@ -272,11 +124,7 @@ private struct TrackProgressSection: View {
 
     var body: some View {
         Section("Progress") {
-            TrackLine(track: track) {
-                TrackGauge(track: track, size: 44)
-                Text(track.summary).font(.title3.weight(.semibold)).monospacedDigit()
-                Spacer()
-            }
+            TrackBoard(track: track, tint: track.tint(in: campaign))
             if track.shape != .dice, let limit = track.limit {
                 Stepper(track.shape == .segments ? "\(limit) segments" : "Up to \(limit)",
                         value: Binding(get: { limit }, set: setLimit), in: track.shape.limits)
@@ -304,6 +152,47 @@ private struct TrackProgressSection: View {
                 track.touch()
             }
         })
+    }
+}
+
+/// The track itself, large enough to tap the facet it should reach.
+private struct TrackBoard: View {
+    let track: Track
+    let tint: Color
+
+    @Environment(\.modelContext) private var modelContext
+
+    var body: some View {
+        VStack(spacing: 12) {
+            switch track.shape {
+            case .segments:
+                FacetGauge(filled: track.amount, total: track.limit ?? 1, tint: tint, size: 200) { index in
+                    // The last one filled empties again.
+                    let target = index + 1 == track.amount ? index : index + 1
+                    modelContext.move(track, by: target - track.amount)
+                }
+                .sensoryFeedback(.impact(weight: .light), trigger: track.amount)
+                .accessibilityElement()
+                .accessibilityLabel(track.name)
+                .accessibilityValue(track.summary)
+                .accessibilityAdjustableAction { direction in
+                    modelContext.move(track, by: direction == .increment ? 1 : -1)
+                }
+                Text(track.isComplete ? "Complete" : track.summary).font(.headline).monospacedDigit()
+            case .number:
+                HStack(spacing: 24) {
+                    TrackStepButton(track: track, change: -1)
+                    Text("\(track.amount)").font(.largeTitle.weight(.semibold)).monospacedDigit().frame(minWidth: 72)
+                    TrackStepButton(track: track, change: 1)
+                }
+                if let limit = track.limit { Meter(amount: track.amount, limit: limit, tint: tint).frame(maxWidth: 240) }
+            case .dice:
+                DicePool(track: track, tint: tint, size: 64)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 8)
+        .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
     }
 }
 
@@ -338,18 +227,36 @@ private struct TrackStepRow: View {
         HStack(spacing: 12) {
             Text(track.shape == .dice ? step.diceSummary : "\(step.amount)")
                 .monospacedDigit()
-                .frame(minWidth: 32, alignment: .leading)
+                .frame(minWidth: 24, alignment: .leading)
             VStack(alignment: .leading, spacing: 2) {
                 HeldField(text: step.reason, action: "Change Reason", isHeld: step.isReasonShared) { step.set(\.reason, to: $0) } field: {
-                    TextField("What moved it", text: $0, prompt: Text("Add a reason"), axis: .vertical).labelsHidden()
+                    TextField("What moved it", text: $0, prompt: Text("Add a reason"), axis: .vertical).labelsHidden().font(.story(.body))
                 }
-                Text(step.createdAt, format: .dateTime.day().month().hour().minute())
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            if !step.reason.isEmpty {
-                ShownToPlayersToggle(isShown: $step.isReasonShared)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 0) {
+                        date
+                        Spacer(minLength: 8)
+                        sharing
+                    }
+                    .frame(minHeight: 32)
+                    VStack(alignment: .leading, spacing: 8) {
+                        date
+                        sharing
+                    }
+                }
             }
         }
+    }
+
+    private var date: some View {
+        Text(step.createdAt, format: .dateTime.day().month().hour().minute())
+            .lineLimit(1)
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+    }
+
+    @ViewBuilder private var sharing: some View {
+        if !step.reason.isEmpty { ShownToPlayersToggle(isShown: $step.isReasonShared) }
     }
 }
 

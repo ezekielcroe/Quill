@@ -39,7 +39,15 @@ extension Campaign {
     /// and those of a thread that is over are left out.
     var looseTracks: [Track] { allTracks.active.filter { $0.thread == nil } }
 
+    // MARK: Players
+
+    /// Stats are kept for players, so there is nothing to show without both.
+    var hasStatsToShow: Bool { stats?.isEmpty == false && players?.isEmpty == false }
+
     // MARK: Dates
+
+    /// The calendar, once it has months to put a date in.
+    var usableCalendar: CalendarSystem? { calendarSystem.flatMap { $0.math.isValid ? $0 : nil } }
 
     func events(on day: Int) -> [CalendarEvent] {
         allEvents.filter { !$0.isArchived && $0.happens(on: day) }.inOrder

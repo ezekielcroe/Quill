@@ -15,8 +15,8 @@ Draft, 25 December 2026. This version reorganises the app around that descriptio
 | How do players join? | Browser page served by the GM's device | The native player mode and MultipeerConnectivity code go away. |
 | Which games? | D&D, Wildsea, Daggerheart, 7th Sea, Call of Cthulhu, Cortex Prime and others | Each game is a small starter set, with no game rules in the code. |
 | What is the main screen for? | Running the table | Everything else is a place to prepare for it. |
-| What does the GM run it on? | iPad or Mac | Players on iPhones use the browser page. |
-| What does the iPhone app do? | Holds the bank and nothing else | Ideas caught away from the table reach the iPad or Mac through iCloud. |
+| What does the GM run it on? | iPad, Mac or an open iPhone Duo | Players on iPhones use the browser page. |
+| What does the iPhone app do? | Holds the bank and nothing else, except on an open iPhone Duo | Ideas caught away from the table reach the iPad or Mac through iCloud. |
 | Do players need notes between sessions? | Yes, with a way to save them | The player page has a Save button, and the GM can send the same file. |
 | Does anyone play remotely? | No, everyone is at the table | No internet server and no logins. |
 
@@ -96,18 +96,20 @@ One device hosts at a time. A GM can prep on a Mac and run the session from an i
 ### E. The bank
 ```
 +----------------------------------------------------------------------+
-| BANK   [Not used yet 14]  [Used 32]  [All]               Tags   Find |
-| Write or paste an idea                                         [Add] |
-+----------------------------------------------------------------------+
-| Mo the innkeeper owes the cult money      Person           [Make...] |
-| Bell rings under the lake at low tide     Rumour           [Make...] |
-| Festival is three days after the storm    Used: 1 event    [Make...] |
-+----------------------------------------------------------------------+
+| BANK                                                     Tags   Find |
++------------------------+---------------------------------------------+
+| Write or paste an idea | [Unused 14]  [Used 32]  [All 46]            |
+|                        | Mo the innkeeper owes the cult money   Make |
+|                        | Bell rings under the lake at low tide  Make |
+| Tags  Picture    [Add] | Festival is three days after the storm Make |
++------------------------+---------------------------------------------+
 ```
 
 **Getting ideas in.** One box, always a keystroke away from any screen. The first line becomes the title, and tags are optional. A picture can be a note by itself. Pasting a long document offers to split it into separate notes, so a GM can bring in what they already have.
 
 **On an iPhone.** Quill opens straight to the bank of the campaign used last. The GM can write, tag, find and edit notes there. Making and sharing things from them happens on the iPad or Mac.
+
+**On an iPhone Duo.** Opening the phone shows the whole app, and closing it goes back to the bank. Opening it again returns to the same screen. A session keeps running while the phone is closed, and the bank says so. A sheet that is open when the phone closes is dismissed.
 
 **Making something from a note.** Make offers Event, Thread, Track or Handout, using the whole note or the part that is selected.
 
@@ -171,7 +173,22 @@ Everything a session needs is on this screen, in panels. Each panel works in pla
 - **Session** starts and stops hosting and shows who is connected. A tap on a name opens that player's code.
 - **Players** has each value in a compact box, such as 24/31, with any notes below. It disappears if there are no stats.
 
-The panels take three columns, two or one, depending on the room and the text size. In one column, Today and Session come first, then Ready to share. In portrait an iPad opens a campaign with the sidebar tucked away, which leaves room for two. Quill keeps the screen awake while it is hosting.
+The panels take three columns, two or one, depending on the room and the text size. On an iPhone Duo that is partly folded, an equal number go on each side of the fold. In one column, Today and Session come first, then Ready to share. In portrait an iPad opens a campaign with the sidebar tucked away, which leaves room for two. Quill keeps the screen awake while it is hosting.
+
+### How it looks
+The design comes from the table: dice, paper and the campaign's own sky.
+
+| What | How it looks |
+|---|---|
+| Tracks | A die with a facet for each segment, which fill as the track moves. A dice pool shows each die in its own shape. |
+| Who can see something | Teal is anything players can see and indigo is the GM's own. Each player is a hexagon with their initial. |
+| Names and text the GM wrote | A serif typeface. The app's own words stay in the system one. |
+| Dates | A night sky with the moon in its phase, on the Table, the calendar, the campaign list and the players' page |
+| Handouts | Sheets of paper with a turned corner in the colour of who can see them |
+| Threads | A strand that its events and tracks hang from |
+| Calendar events | Bars in the colour of their first tag, running over every day they last |
+
+The colours are in `Assets.xcassets`, the shapes and layouts in `Quill/Design`, and the players' page repeats both in `player.css`.
 
 ### I. Starter sets
 A starter set is a data file that names a game's usual stats, tracks and tags. The stats become the first rows of every player's table. The GM can change any of it afterwards. Adding a game means adding a file.
@@ -297,10 +314,23 @@ Step 9, on 25 December 2026: 108 tests pass and both apps build without warnings
 
 **Step 8, on 25 December 2026.** All 139 tests pass and the Mac app builds. Dates agree with the system calendar over about 300 years, and the moon is within a day of seven known eclipses. On the iPad simulator, campaigns made for Call of Cthulhu and D&D open ready to use, a stat table was filled in by hand, and an event on a leap day moved to 28 February in a year without one. The table, the calendar and the New Campaign sheet were checked in large text, and the sheet on the iPhone. Not tried yet: a phone over Wi-Fi, iCloud, and an actual iPad.
 
-Left over, for you to decide (the report has the details):
+**New look and iPhone Duo, on 26 December 2026.** All 161 tests pass, 22 of them new, and the Mac app builds. [The clean-up report](deslopify-report.md) lists what was tidied and fixed afterwards.
 
-- Now that each GM can define their own stats, should the lists for each game stay as a starting point?
-- Deleting can't be undone. Archiving can.
+- On an iPhone Duo simulator, the main screens were looked at open in both directions, half folded like a book and like a laptop, and closed. Light and dark mode, very large text and an empty campaign were each looked at too.
+- The phone was closed and opened again on an event, and it returned to that event. While it was closed, a player's page still loaded.
+- Moving the date, a stat, a track and who can see it were each tried by tapping.
+- On an iPad mini simulator, the main screens were looked at in portrait and landscape. The bank was looked at on an iPhone 17e simulator.
+- On the Mac, the Table and Threads were looked at in dark mode, drawn off screen. Clicking through the Mac app is still to do.
+- The player page was looked at in a browser at 375 and 1280 pixels, in light and dark mode.
+
+Not tried yet: a physical iPhone Duo, Split View on one, and VoiceOver.
+
+Decided on 26 December 2026:
+
+- The lists of stats for each game stay as a starting point, and each GM can change them.
+- Deleting can't be undone, and archiving can. That is enough.
+- Anything restored from the archive comes back as GM Only, until the GM shares it again.
+- Months can be dragged into a new order in Settings.
 
 ## Limits of a page served by the GM
 

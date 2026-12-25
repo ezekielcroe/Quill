@@ -66,6 +66,16 @@ final class CalendarSystem {
         if let last = months.last { leapYears?.monthID = last.id } else { leapYears = nil }
     }
 
+    /// Moves a month to another place in the year, counting from 0. The leap
+    /// day goes with its month.
+    func moveMonth(_ month: CalendarMonth, to place: Int) {
+        var order = months
+        guard let index = order.firstIndex(where: { $0.id == month.id }), order.indices.contains(place) else { return }
+        order.insert(order.remove(at: index), at: place)
+        for index in order.indices { order[index].sortOrder = index }
+        months = order
+    }
+
     /// Keeps the first year starting on the same weekday, unless it is the
     /// one that goes.
     func removeWeekday(_ day: WeekDay) {
@@ -105,6 +115,8 @@ final class CalendarSystem {
     func displayString(forEpochDay day: Int) -> String {
         math.displayString(forEpochDay: day, epochName: epochName)
     }
+
+    func displayString(forYear year: Int) -> String { math.displayString(forYear: year, epochName: epochName) }
 
     /// "Day 3 of Harvest, Year 412", or a range. Nil without a date.
     func displayString(for event: CalendarEvent) -> String? {

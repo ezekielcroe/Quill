@@ -26,10 +26,12 @@ final class CalendarEvent: Shareable, Taggable {
     @Relationship(inverse: \Handout.event)
     var handouts: [Handout]?
 
-    func happens(on day: Int) -> Bool {
-        guard let start = startEpochDay else { return false }
-        return (start...max(start, endEpochDay ?? start)).contains(day)
-    }
+    /// From its first day to its last.
+    var days: ClosedRange<Int>? { startEpochDay.map { $0...max($0, endEpochDay ?? $0) } }
+
+    func happens(on day: Int) -> Bool { days?.contains(day) == true }
+
+    var isOnCalendar: Bool { !isArchived && startEpochDay != nil }
 
     init(name: String, text: String = "", startEpochDay: Int? = nil) {
         self.id = UUID()

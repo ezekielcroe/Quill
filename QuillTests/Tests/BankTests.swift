@@ -179,6 +179,7 @@ struct BankTests {
         context.undoManager?.removeAllActions()
         Bank.share(Excerpt(of: note), with: .party, in: campaign, context: context)
         #expect(page(for: ana).contains("Ferry"))
+        #expect(context.undoManager?.undoActionName == "Share Note")
         context.undoManager?.undo()
         #expect(!page(for: ana).contains("Ferry"))
         #expect(campaign.allHandouts.isEmpty)

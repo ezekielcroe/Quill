@@ -11,47 +11,68 @@ struct CampaignListView: View {
 
     var body: some View {
         NavigationStack {
-            Form { ForEach(campaigns) { CampaignRow(campaign: $0, onOpen: onOpen) } }
-                .formStyle(.grouped)
-                .navigationTitle("Campaigns")
-                .toolbar {
-                    ToolbarItem(placement: .primaryAction) {
-                        Button("New Campaign", systemImage: "plus") { isAdding = true }
+            CardPage { fold in
+                CardColumns(narrowest: 300, fold: fold) {
+                    ForEach(campaigns) { CampaignCover(campaign: $0, onOpen: onOpen) }
+                }
+            }
+            .navigationTitle("Campaigns")
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    Button("New Campaign", systemImage: "plus") { isAdding = true }
+                }
+            }
+            .sheet(isPresented: $isAdding) { NewCampaignSheet(onCreate: onOpen) }
+            .overlay {
+                if campaigns.isEmpty {
+                    EmptyHint(icon: "book.closed", title: "No campaigns yet",
+                              message: "A campaign holds the calendar, threads and handouts for one table.") {
+                        Button("Create Campaign") { isAdding = true }.filledButton()
                     }
                 }
-                .sheet(isPresented: $isAdding) { NewCampaignSheet(onCreate: onOpen) }
-                .overlay {
-                    if campaigns.isEmpty {
-                        EmptyHint(icon: "book.closed", title: "No campaigns yet",
-                                  message: "A campaign holds the calendar, threads and handouts for one table.") {
-                            Button("New Campaign") { isAdding = true }
-                        }
-                    }
-                }
+            }
         }
     }
 }
 
-private struct CampaignRow: View {
+/// A campaign as the cover of a book, under the moon it has today.
+private struct CampaignCover: View {
     let campaign: Campaign
     let onOpen: (Campaign) -> Void
 
     @State private var isConfirming = false
 
     var body: some View {
-        Button {
-            onOpen(campaign)
-        } label: {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(campaign.name).font(.headline)
-                    if !campaign.campaignDescription.isEmpty { Text(campaign.campaignDescription).font(.subheadline).lineLimit(2) }
-                    Text("Opened \(campaign.openedAt.formatted(date: .abbreviated, time: .shortened))")
-                        .font(.subheadline).foregroundStyle(.secondary)
+        let calendar = campaign.usableCalendar
+        Button { onOpen(campaign) } label: {
+            NightCard {
+                HStack(alignment: .top, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(campaign.name).font(.story(.title2, weight: .semibold))
+                        if let calendar {
+                            Text(calendar.displayString(forEpochDay: calendar.currentEpochDay)).font(.subheadline).opacity(0.8)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                    if let calendar, let moon = calendar.moons.first { MoonDisc(moon: moon, day: calendar.currentEpochDay, size: 48) }
                 }
-                Spacer()
-                RowChevron()
+                .padding(16)
+                .frame(minHeight: 96, alignment: .top)
+            } content: {
+                VStack(alignment: .leading, spacing: 8) {
+                    if !campaign.campaignDescription.isEmpty {
+                        Text(campaign.campaignDescription).font(.story(.body)).lineLimit(3)
+                    }
+                    if let today = calendar?.currentEpochDay, let next = campaign.nextEvent(after: today), let start = next.startEpochDay {
+                        next.name(after: daysAway(start - today))
+                    }
+                    Text("Opened \(campaign.openedAt.formatted(date: .abbreviated, time: .shortened))")
+                }
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .padding(16)
             }
+            .multilineTextAlignment(.leading)
         }
         .buttonStyle(.row)
         .contextMenu {
@@ -74,7 +95,7 @@ struct NewCampaignSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            PageForm {
                 Section {
                     NewNameField(name: $name)
                     Picker("Game", selection: $starter) {
@@ -86,7 +107,6 @@ struct NewCampaignSheet: View {
                 }
                 CalendarPlanSection(plan: $plan)
             }
-            .formStyle(.grouped)
             .navigationTitle("New Campaign")
             .sheetButtons("Create", isDisabled: name.trimmed.isEmpty, action: create)
             // Each game has its usual calendar, which can still be changed.

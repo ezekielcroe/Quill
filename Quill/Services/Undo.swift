@@ -11,8 +11,10 @@ extension ModelContext {
     /// long enough for iCloud to refresh a record and lose an unsaved edit.
     func performUndoable<T>(_ actionName: String, _ body: () throws -> T) rethrows -> T {
         undoManager?.beginUndoGrouping()
-        undoManager?.setActionName(actionName)
         defer {
+            // Named last, so that a change made of smaller ones keeps its own
+            // name in the Undo menu.
+            undoManager?.setActionName(actionName)
             undoManager?.endUndoGrouping()
             saveChanges()
         }
